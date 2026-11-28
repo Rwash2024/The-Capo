@@ -22,6 +22,18 @@ let screen = "home", last = null, busy = false;
 let filter = "all", chosen = 0, listOpen = false, useAll = false;
 try { chosen = Number(localStorage.getItem("capo-op")) || 0; useAll = localStorage.getItem("capo-all") === "1"; } catch { /* private window */ }
 const remember = () => { try { localStorage.setItem("capo-op", chosen); localStorage.setItem("capo-all", useAll ? "1" : "0"); } catch { /* private window */ } };
+// shown above the money after a successful job. Written for this game, nothing borrowed
+const WIN_LINES = [
+  "الله ينوّر! الحتة كلها لسه مخدتش بالها 😎",
+  "ولا من شاف ولا من دري!",
+  "دخلة بإيد فاضية، وخرجة بالرزمة 💸",
+  "الشاويش لسه بيشرب في الشاي ☕",
+  "شغل معلّمين على أصوله!",
+  "ولا حتى الباب عمل صوت 🚪",
+  "النهارده الحظ قاعد معاك على القهوة!",
+];
+let lastLine = "";
+const winLine = () => (lastLine = WIN_LINES.filter((l) => l !== lastLine)[Math.floor(Math.random() * (WIN_LINES.length - 1))]);
 const RISK = { hara: "خطر قليل", port: "خطر متوسط", towers: "خطر عالي", black: "خطر متوسط", desert: "خطر عالي" };
 const DISTRICT_COLOR = { hara: "#C8794A", port: "#5B8DB8", towers: "#D4A24C", black: "#8E6BB8", desert: "#7FA36A" };
 const picked = { cls: "الحرامي", female: false, name: "", age: "", country: "EG" };
@@ -100,6 +112,7 @@ async function rob(id, all = false) {
       try { while (total.times < times && !total.jail && state.energy >= o.energy) await attempt(); }
       catch (e) { toast(e.message, false); } // keep what already happened
     });
+    total.line = total.wins ? winLine() : "";
     last = total;
     if (total.wins) {
       sfx("cash");
@@ -231,7 +244,7 @@ function resultCard() {
     last.jail ? chip(`اتحجزت <b class="num">${last.jail}</b> دقيقة`) : last.wins < last.times ? chip("انت جديد: من غير حجز") : "",
   ].join("");
   const headline = last.times > 1 ? `${last.wins} نجحت من ${last.times}` : ok ? "العملية نجحت" : "العملية فشلت";
-  return `<div class="res ${ok ? "" : "shake"}" style="--c:${c}"><span class="line">${headline} · ${esc(last.op)}</span><div class="gains">${gains}</div></div>`;
+  return `<div class="res ${ok ? "" : "shake"}" style="--c:${c}"><span class="line">${headline} · ${esc(last.op)}</span>${last.line ? `<p class="win-line">${last.line}</p>` : ""}<div class="gains">${gains}</div></div>`;
 }
 
 /* ---------- the robbery picker, as approved in the prototype ---------- */

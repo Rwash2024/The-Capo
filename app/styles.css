@@ -110,7 +110,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 .dist img{width:100%;height:72px;object-fit:cover;border-radius:8px}.dist b{font-size:14.5px}.dist small{font-size:11.5px;color:var(--dim)}
 .dist:hover{transform:translateY(-3px)}.dist.on{box-shadow:0 0 0 2px var(--c)}
 .res{border-radius:14px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-inline-start:5px solid var(--c);background:color-mix(in srgb,var(--c) 10%,var(--night-2));display:flex;flex-direction:column;gap:8px;animation:resIn .35s ease}
-.res .line{font-size:15px;font-weight:700}
+.res .line{font-size:13px;font-weight:700;color:var(--dim)}
+.win-line{font-size:18px;font-weight:800;color:var(--lamp);line-height:1.5}
 .res .gains{display:flex;flex-wrap:wrap;gap:6px}.res .gains span{font-size:12.5px;background:var(--night);border:1px solid var(--rule);border-radius:8px;padding:3px 10px}.res .gains b{color:var(--c)}
 @keyframes resIn{from{opacity:0;transform:translateY(-6px)}}
 .res.shake{animation:shake .45s ease}
