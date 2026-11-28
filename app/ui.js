@@ -1,0 +1,78 @@
+// Small shared pieces: formatting, icons, sounds, toasts and the robbery effects.
+export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export const fmt = (n) => Number(n).toLocaleString("en-US");
+export const left = (iso) => Math.max(0, Math.ceil((new Date(iso || 0) - Date.now()) / 1000));
+export const clock = (s) => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+
+const CLASS_ART = { "الحرامي": "thief", "البلطجي": "bully", "التاجر": "merchant", "المخلّص": "fixer" };
+export const face = (cls, female) => `art/avatar-${CLASS_ART[cls] || "thief"}-${female ? "f" : "m"}.jpg`;
+
+/* icons come from Lucide (ISC); if it fails to load the page simply has no icons */
+export const icon = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
+export const drawIcons = () => window.lucide?.createIcons();
+
+/* sounds: recorded files, only after the player has tapped something */
+let soundOn = true;
+try { soundOn = localStorage.getItem("capo-sound") !== "off"; } catch { /* private window */ }
+export const soundEnabled = () => soundOn;
+export function toggleSound() {
+  soundOn = !soundOn;
+  try { localStorage.setItem("capo-sound", soundOn ? "on" : "off"); } catch { /* private window */ }
+}
+export function sfx(name, volume = 0.5) {
+  if (!soundOn) return;
+  const a = new Audio(`sfx/${name}.mp3`);
+  a.volume = volume;
+  a.play().catch(() => {});
+}
+
+export function toast(text, good = true) {
+  const box = document.getElementById("toasts");
+  const t = document.createElement("div");
+  t.className = "toast" + (good ? "" : " bad");
+  t.textContent = text;
+  box.append(t);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => t.remove(), 3200);
+}
+
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* the suspense card: the server has already decided by the time it opens the result */
+export async function suspense(name, chance, request) {
+  const fx = document.createElement("div");
+  fx.className = "rob-fx";
+  fx.setAttribute("role", "status");
+  fx.innerHTML = `<div class="rf-card"><small>عملية واحدة</small><b>${esc(name)}</b><span class="rf-step">بنراقب المكان…</span>
+    <div class="bar"><i></i></div><small>فرصتك ${chance}%</small></div>`;
+  document.body.append(fx);
+  const bar = fx.querySelector(".bar i"), step = fx.querySelector(".rf-step");
+  const slow = !calm();
+  if (slow) { sfx("heartbeat", 0.6); requestAnimationFrame(() => (bar.style.width = "100%")); }
+  const timers = slow ? [setTimeout(() => (step.textContent = "دخلنا…"), 500), setTimeout(() => (step.textContent = "ثواني كمان…"), 950)] : [];
+  try {
+    const [result] = await Promise.all([request(), wait(slow ? 1400 : 0)]);
+    return result;
+  } finally {
+    timers.forEach(clearTimeout);
+    fx.remove();
+  }
+}
+
+export function fireworks() {
+  if (calm()) return;
+  const colors = ["#F2C46B", "#6FBF94", "#5B8DB8", "#D0604B", "#B08ED8"];
+  [[0.3, 0.35], [0.7, 0.28], [0.5, 0.5]].forEach(([px, py], burst) => setTimeout(() => {
+    for (let i = 0; i < 24; i++) {
+      const p = document.createElement("i");
+      p.className = "spark";
+      p.style.cssText = `left:${innerWidth * px}px;top:${innerHeight * py}px;background:${colors[(i + burst) % colors.length]}`;
+      const angle = (i / 24) * 6.283, d = 60 + Math.random() * 110;
+      p.style.setProperty("--x", Math.cos(angle) * d + "px");
+      p.style.setProperty("--y", Math.sin(angle) * d + "px");
+      document.body.append(p);
+      setTimeout(() => p.remove(), 900);
+    }
+  }, burst * 220));
+}
