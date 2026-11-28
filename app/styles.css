@@ -25,6 +25,19 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 .au-box{width:min(400px,100%);background:var(--night-2);border:1px solid var(--rule);border-radius:18px;padding:22px 18px;display:flex;flex-direction:column;gap:12px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.6)}
 .au-box form{display:flex;flex-direction:column;gap:10px}
 .au-box input{min-height:46px;width:100%;padding:8px 12px;border-radius:12px;border:1px solid var(--rule);background:var(--night)}
+.field{display:flex;flex-direction:column;gap:4px;text-align:start;font-size:13px;color:var(--dim)}
+.au-box select{min-height:46px;width:100%;padding:8px 12px;border-radius:12px;border:1px solid var(--rule);background:var(--night);color:var(--ink);font:inherit}
+.field input,.field select{color:var(--ink);font-size:15px}
+.fi{border-radius:2px;vertical-align:-.1em}
+.players{display:flex;flex-direction:column;gap:12px}
+.p-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.p-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--rule);background:var(--night-2)}
+.p-card.me{border-color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,var(--night-2))}
+.p-face{position:relative;flex:none}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#555b6e}
+.dot.on{background:#3ddc6a;box-shadow:0 0 8px #3ddc6a}
+.p-face .dot{position:absolute;bottom:0;inset-inline-end:0;border:2px solid var(--night-2);width:14px;height:14px}
+.p-info{min-width:0}.p-info b{display:block;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.p-info small{display:block;font-size:12px;color:var(--dim)}
 .logo{width:min(180px,52vw);aspect-ratio:1;object-fit:cover;object-position:50% 30%;border-radius:28px;margin:0 auto;box-shadow:0 0 50px color-mix(in srgb,var(--brass) 45%,transparent);animation:logoIn .9s cubic-bezier(.2,.9,.3,1.2) both}
 @keyframes logoIn{from{opacity:0;transform:scale(.6) rotate(-6deg)}}
 .au-box h1{color:var(--brass);font-size:40px;line-height:1.2}
@@ -83,6 +96,19 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 .pct{color:var(--c);font-weight:700}
 .hint{padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--brass) 14%,var(--night));font-size:13px}
 
+.pick,.pick-list button{display:flex;align-items:center;gap:10px;width:100%;text-align:start;padding:10px 12px;border:1px solid var(--rule);border-radius:12px;background:var(--night)}
+.pick{border-color:var(--brass)}
+.pick .arrow{margin-inline-start:auto;font-style:normal;color:var(--brass);font-size:12px}
+.pick-list{display:flex;flex-direction:column;gap:4px;max-height:320px;overflow-y:auto;scrollbar-width:thin}
+.pick-list button{flex:none}.pick-list button.on{border-color:var(--brass);background:color-mix(in srgb,var(--brass) 14%,var(--night))}
+.chance{flex:none;padding:4px 10px;border-radius:16px;font-size:12px;font-weight:700;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 50%,transparent);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.op-text{min-width:0}.op-text b{display:block;font-size:14.5px}.op-text small{display:block;font-size:12px;color:var(--dim)}.op-text .lucide{width:1em;height:1em;vertical-align:-.12em}
+.use-all{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;min-height:36px}.use-all input{width:18px;height:18px;accent-color:var(--brass)}
+.rob-go{font-size:18px;min-height:52px}
+.dists{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.dist{display:flex;flex-direction:column;gap:2px;padding:6px 6px 8px;border-radius:12px;border:1px solid color-mix(in srgb,var(--c) 55%,transparent);background:color-mix(in srgb,var(--c) 12%,var(--night));text-align:start;transition:transform .15s}
+.dist img{width:100%;height:72px;object-fit:cover;border-radius:8px}.dist b{font-size:14.5px}.dist small{font-size:11.5px;color:var(--dim)}
+.dist:hover{transform:translateY(-3px)}.dist.on{box-shadow:0 0 0 2px var(--c)}
 .res{border-radius:14px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-inline-start:5px solid var(--c);background:color-mix(in srgb,var(--c) 10%,var(--night-2));display:flex;flex-direction:column;gap:8px;animation:resIn .35s ease}
 .res .line{font-size:15px;font-weight:700}
 .res .gains{display:flex;flex-wrap:wrap;gap:6px}.res .gains span{font-size:12.5px;background:var(--night);border:1px solid var(--rule);border-radius:8px;padding:3px 10px}.res .gains b{color:var(--c)}

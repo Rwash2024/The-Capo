@@ -1,6 +1,6 @@
 // The Capo, phase 1. The screens only show what the server says; nothing here changes money or energy.
 // window.CAPO_API lets a local test swap in a fake server.
-import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks } from "./ui.js";
+import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag } from "./ui.js";
 
 const api = window.CAPO_API || (await import("./api.js")).api;
 const root = document.getElementById("app");
@@ -10,15 +10,21 @@ const DISTRICTS = { hara: "الحارة القديمة", port: "الميناء",
 // [screen or "" while not built yet, picture, focus, label]
 const TILES = [
   ["home", "district-hara", "50% 60%", "الرئيسية"], ["rob", "district-desert", "50% 40%", "السرقة"], ["cafe", "scene-cafe", "50% 60%", "القهوة"],
-  ["food", "scene-elders", "20% 60%", "المطعم"], ["rank", "district-towers", "50% 45%", "الترتيب"],
+  ["food", "scene-elders", "20% 60%", "المطعم"], ["rank", "district-towers", "50% 45%", "الترتيب"], ["players", "district-port", "50% 60%", "اللاعيبة"],
   ["", "scene-gym", "50% 40%", "التدريب"], ["", "scene-clinic", "50% 45%", "العيادة"], ["", "scene-arena", "50% 55%", "الحلبة"],
   ["", "scene-workshop", "65% 60%", "الورشة"], ["", "scene-projects", "50% 60%", "المشاريع"], ["", "scene-bank", "55% 70%", "البنك"],
   ["", "district-black", "50% 55%", "العالم السفلي"], ["", "scene-city", "45% 45%", "المدينة"], ["", "scene-gang", "50% 55%", "الشلّة"],
 ];
 
 let me = null, state = null, round = null, ops = [], menu = [], ranks = [];
-let screen = "home", district = "hara", last = null, busy = false;
-const picked = { cls: "الحرامي", female: false, name: "" };
+let screen = "home", last = null, busy = false;
+// robbery picker: filter, chosen operation (remembered on this device), list open, use all energy
+let filter = "all", chosen = 0, listOpen = false, useAll = false;
+try { chosen = Number(localStorage.getItem("capo-op")) || 0; useAll = localStorage.getItem("capo-all") === "1"; } catch { /* private window */ }
+const remember = () => { try { localStorage.setItem("capo-op", chosen); localStorage.setItem("capo-all", useAll ? "1" : "0"); } catch { /* private window */ } };
+const RISK = { hara: "خطر قليل", port: "خطر متوسط", towers: "خطر عالي", black: "خطر متوسط", desert: "خطر عالي" };
+const DISTRICT_COLOR = { hara: "#C8794A", port: "#5B8DB8", towers: "#D4A24C", black: "#8E6BB8", desert: "#7FA36A" };
+const picked = { cls: "الحرامي", female: false, name: "", age: "", country: "EG" };
 
 // same formulas as the server, used only to label buttons
 const chanceOf = (o) => Math.max(5, Math.min(100, Math.round(((state.skill_arm + state.skill_brain) / o.power) * 100)));
@@ -62,7 +68,7 @@ function go(to) {
   screen = to;
   last = null;
   scrollTo(0, 0);
-  if (to === "rank" || to === "home") act(async () => { ranks = await api.leaderboard(); }).then(showScreen);
+  if (to === "rank" || to === "home" || to === "players") act(async () => { ranks = await api.leaderboard(); }).then(showScreen);
   else { render(); showScreen(); }
 }
 // on a phone the numbers fill the first screenful, so jump to the place that was opened
@@ -70,25 +76,42 @@ function showScreen() {
   if (innerWidth < 900 && screen !== "home") document.querySelector(".ptiles")?.scrollIntoView({ block: "start" });
 }
 
-async function rob(id) {
+// one robbery, or one after another while there is energy; the server decides every single one
+async function rob(id, all = false) {
   const o = ops.find((x) => x.id === id);
   if (busy || !o) return;
+  const times = all ? Math.floor(state.energy / o.energy) : 1;
   await act(async () => {
-    last = await suspense(o.name, chanceOf(o), () => api.rob(id));
-    last.op = o.name;
-    state = last.state;
     screen = "rob";
-    district = o.district;
-    if (last.success) {
+    chosen = o.id;
+    listOpen = false;
+    remember();
+    const total = { op: o.name, times: 0, wins: 0, reward: 0, arm: 0, brain: 0, jail: 0 };
+    const attempt = async () => {
+      const r = await api.rob(id);
+      state = r.state;
+      total.times++;
+      if (r.success) { total.wins++; total.reward += r.reward; total[r.skill]++; }
+      total.jail = r.jail_minutes;
+      return r;
+    };
+    await suspense(o.name, chanceOf(o), async () => {
+      await attempt();
+      try { while (total.times < times && !total.jail && state.energy >= o.energy) await attempt(); }
+      catch (e) { toast(e.message, false); } // keep what already happened
+    });
+    last = total;
+    if (total.wins) {
       sfx("cash");
-      if (last.reward >= 2000) fireworks();
-      toast("نجحت: +" + fmt(last.reward) + "$");
-    } else {
-      sfx(last.jail_minutes ? "jail-door" : "hit");
-      toast("العملية فشلت", false);
+      if (total.reward >= 2000) fireworks();
+      toast("نجحت: +" + fmt(total.reward) + "$");
+    }
+    if (total.wins < total.times) {
+      sfx(total.jail ? "jail-door" : "hit");
+      if (!total.wins) toast("العملية فشلت", false);
     }
   });
-  document.querySelector(".res")?.scrollIntoView({ block: "center" });
+  document.querySelector(".res, .center-box")?.scrollIntoView({ block: "center" });
 }
 
 /* ---------- sign in and first visit ---------- */
@@ -103,6 +126,20 @@ function authScreen() {
   </div></div>`;
 }
 
+// age is private (only the flag is shown to others)
+const detailsFields = () => `<label class="field">السن<input id="age" type="number" inputmode="numeric" min="16" max="99" required value="${esc(picked.age)}" placeholder="مثلًا: 25"></label>
+  <label class="field">الدولة<select id="country">${Object.entries(COUNTRIES).map(([k, v]) => `<option value="${k}" ${picked.country === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+  <p class="dim">علم دولتك بيظهر جنب اسمك. سنك مبيظهرش لأي حد. اللعبة من سن 16.</p>`;
+
+function completeScreen() {
+  return `<div class="au"><div class="au-box">
+    <h2>كمّل بياناتك</h2><p class="dim">محتاجينها مرة واحدة بس.</p>
+    <img class="logo" src="${face(me.class, me.female)}" alt=""><b>${esc(me.name)}</b>
+    <form id="details">${detailsFields()}<button class="big" type="submit">احفظ</button></form>
+    <button class="mini" data-out>خروج</button>
+  </div></div>`;
+}
+
 function createScreen() {
   return `<div class="au"><div class="au-box">
     <h2>اسمك في البلد</h2>
@@ -110,6 +147,7 @@ function createScreen() {
     <div class="g-tabs center">${CLASSES.map((c) => `<button data-cls="${c}" class="${picked.cls === c ? "on" : ""}">${c}</button>`).join("")}</div>
     <div class="g-tabs center"><button data-sex="m" class="${picked.female ? "" : "on"}">صورة راجل</button><button data-sex="f" class="${picked.female ? "on" : ""}">صورة ست</button></div>
     <form id="new"><input id="name" minlength="3" maxlength="16" required placeholder="مثلًا: ابن الحارة" value="${esc(picked.name)}" aria-label="الاسم">
+      ${detailsFields()}
       <button class="big" type="submit">ادخل البلد</button></form>
     <button class="mini" data-out>خروج</button>
   </div></div>`;
@@ -120,7 +158,7 @@ function topBar() {
   const menuItem = (k, label) => `<button data-go="${k}" class="${screen === k ? "on" : ""}">${label}</button>`;
   return `<nav class="d-nav">
     <button class="d-logo" data-go="home"><img src="art/logo-square.jpg" alt="">ذا كابو</button>
-    <div class="d-menu">${menuItem("home", "الرئيسية")}${menuItem("rob", "السرقة")}${menuItem("cafe", "القهوة")}${menuItem("food", "المطعم")}${menuItem("rank", "الترتيب")}</div>
+    <div class="d-menu">${menuItem("home", "الرئيسية")}${menuItem("rob", "السرقة")}${menuItem("cafe", "القهوة")}${menuItem("food", "المطعم")}${menuItem("rank", "الترتيب")}${menuItem("players", "اللاعيبة")}</div>
     <span class="d-round">الجولة الأولى · <b class="num">يوم ${roundDay()} من 21</b></span>
     <button class="round-btn" data-sound aria-label="${soundEnabled() ? "اقفل الصوت" : "شغّل الصوت"}">${icon(soundEnabled() ? "volume-2" : "volume-x")}</button>
     <button class="round-btn" data-out aria-label="خروج">${icon("log-out")}</button>
@@ -176,28 +214,56 @@ function homeScreen() {
 
 function jailScreen() {
   return page("scene-jail", "siren", "قسم شرطة الحارة", "انت في الحجز", "مفيش سرقة ولا طلبات لحد ما تخرج",
-    `<div class="d-panel center-box lose"><small>فاضل على خروجك</small><span class="timer num" data-until="${state.jail_until}">${clock(left(state.jail_until))}</span></div>
+    `${resultCard()}<div class="d-panel center-box lose"><small>فاضل على خروجك</small><span class="timer num" data-until="${state.jail_until}">${clock(left(state.jail_until))}</span></div>
      <button class="big" data-bail ${state.cash < bailCost() ? "disabled" : ""}>ادفع الكفالة · ${fmt(bailCost())}$</button>
      <p class="dim">السعر بيقل كل ما الوقت يعدي.</p>`);
 }
 
 function resultCard() {
   if (!last) return "";
-  const c = last.success ? "var(--green)" : "var(--blood)";
-  const gains = last.success
-    ? `<div class="gains"><span>الفلوس <b class="num" dir="ltr">+${fmt(last.reward)}$</b></span><span>${last.skill === "arm" ? "دراع" : "عقل"} <b dir="ltr">+1</b></span></div>`
-    : `<div class="gains"><span>${last.jail_minutes ? `اتحجزت <b class="num">${last.jail_minutes}</b> دقيقة` : "انت جديد: من غير حجز"}</span></div>`;
-  return `<div class="res ${last.success ? "" : "shake"}" style="--c:${c}"><span class="line">${last.success ? "العملية نجحت" : "العملية فشلت"} · ${esc(last.op)}</span>${gains}</div>`;
+  const ok = last.wins > 0;
+  const c = ok ? "var(--green)" : "var(--blood)";
+  const chip = (text) => `<span>${text}</span>`;
+  const gains = [
+    ok ? chip(`الفلوس <b class="num" dir="ltr">+${fmt(last.reward)}$</b>`) : "",
+    last.arm ? chip(`دراع <b class="num" dir="ltr">+${last.arm}</b>`) : "",
+    last.brain ? chip(`عقل <b class="num" dir="ltr">+${last.brain}</b>`) : "",
+    last.jail ? chip(`اتحجزت <b class="num">${last.jail}</b> دقيقة`) : last.wins < last.times ? chip("انت جديد: من غير حجز") : "",
+  ].join("");
+  const headline = last.times > 1 ? `${last.wins} نجحت من ${last.times}` : ok ? "العملية نجحت" : "العملية فشلت";
+  return `<div class="res ${ok ? "" : "shake"}" style="--c:${c}"><span class="line">${headline} · ${esc(last.op)}</span><div class="gains">${gains}</div></div>`;
+}
+
+/* ---------- the robbery picker, as approved in the prototype ---------- */
+const average = (o) => o.power * o.energy * 3;
+const FILTERS = [["all", "الكل"], ["can", "تقدر عليها دلوقتي"], ["sure", "مضمونة"], ...Object.entries(DISTRICTS)];
+const filtered = () => ops
+  .filter((o) => filter === "all" || (filter === "can" ? o.energy <= state.energy : filter === "sure" ? chanceOf(o) >= 100 : o.district === filter))
+  .sort((a, b) => chanceOf(b) - chanceOf(a) || average(b) - average(a));
+function opLine(o, starred) {
+  const c = chanceOf(o);
+  return `<span class="chance" style="--c:${chanceColor(c)}">فرصتك ${c}%</span><span class="op-text"><b>${starred ? "★ " : ""}${esc(o.name)}</b>
+    <small><span style="color:${DISTRICT_COLOR[o.district]}">${DISTRICTS[o.district]}</span> · ${icon("zap")} ${o.energy} · ${icon("biceps-flexed")} ${o.power} · حوالي ${fmt(average(o))}$</small></span>`;
 }
 
 function robScreen() {
-  return page("district-" + district, "venetian-mask", "السرقة", DISTRICTS[district], "الأخضر سهل، والأحمر خطر",
-    `<div class="g-tabs">${Object.entries(DISTRICTS).map(([k, v]) => `<button data-district="${k}" class="${district === k ? "on" : ""}">${v}</button>`).join("")}</div>
+  const list = filtered();
+  const sure = ops.filter((o) => chanceOf(o) >= 100 && o.energy <= state.energy).sort((a, b) => average(b) - average(a))[0];
+  const op = list.find((o) => o.id === chosen) || list.find((o) => o === sure) || list[0];
+  const times = op ? Math.floor(state.energy / op.energy) : 0;
+  const art = ["all", "can", "sure"].includes(filter) ? "district-" + (op?.district || "hara") : "district-" + filter;
+  const picker = op ? `
+    <button class="pick${listOpen ? " open" : ""}" data-open aria-expanded="${listOpen}">${opLine(op, op === sure)}<i class="arrow">${listOpen ? "▲" : "▼"}</i></button>
+    ${listOpen ? `<div class="pick-list">${list.map((o) => `<button data-pick="${o.id}" class="${o.id === op.id ? "on" : ""}">${opLine(o, o === sure)}</button>`).join("")}</div>` : ""}
+    <label class="use-all"><input type="checkbox" id="use-all" ${useAll ? "checked" : ""}> استخدم كل الطاقة</label>
+    <button class="big rob-go" data-rob="${op.id}" ${times ? "" : "disabled"}>${!times ? "الطاقة مش كفاية" : useAll && times > 1 ? `اسرق ×${times}` : "اسرق"}</button>`
+    : '<p class="dim">مفيش سرقات بالفلتر ده دلوقتي.</p>';
+  return page(art, "venetian-mask", "30 سرقة في بلد المعلّمين", "اختار السرقة", `طاقتك <b class="num">${state.energy}/${state.max_energy}</b> · قوة سرقتك <b class="num">${state.skill_arm + state.skill_brain}</b>`,
+    `<div class="g-tabs">${FILTERS.map(([k, v]) => `<button data-filter="${k}" class="${filter === k ? "on" : ""}">${v}</button>`).join("")}</div>
      ${resultCard()}
-     <div class="list">${ops.filter((o) => o.district === district).map((o) => {
-       const c = chanceOf(o), short = state.energy < o.energy;
-       return `<button class="op" data-rob="${o.id}" ${short ? "disabled" : ""}><div><b>${esc(o.name)}</b><small>طاقة ${o.energy} · <span class="pct" style="--c:${chanceColor(c)}">فرصتك ${c}%</span> · حوالي ${fmt(o.power * o.energy * 3)}$</small></div><span class="go">${short ? "الطاقة قليلة" : "اسرق"}</span></button>`;
-     }).join("")}</div>`);
+     <div class="d-panel">${picker}</div>
+     <div class="d-panel"><h4>أحياء البلد <small>كل حي ليه سرقاته</small></h4>
+       <div class="dists">${Object.entries(DISTRICTS).map(([k, v]) => `<button class="dist${filter === k ? " on" : ""}" data-filter="${k}" style="--c:${DISTRICT_COLOR[k]}"><img src="art/district-${k}.jpg" alt=""><b>${v}</b><small>${RISK[k]} · ${ops.filter((o) => o.district === k).length} سرقات</small></button>`).join("")}</div></div>`);
 }
 
 function menuScreen(venue) {
@@ -214,7 +280,7 @@ function menuScreen(venue) {
 }
 
 function rankRow(r, i) {
-  return `<div class="rank-row${r.name === me.name ? " me" : ""}"><b class="rk num">${["🥇", "🥈", "🥉"][i] || i + 1}</b><img class="avatar small" src="${face(r.class, r.female)}" alt=""><div class="who"><b>${esc(r.name)}</b><small>مستوى ${r.level}</small></div><b class="num">${fmt(r.respect)} <small>احترام</small></b></div>`;
+  return `<div class="rank-row${r.name === me.name ? " me" : ""}"><b class="rk num">${["🥇", "🥈", "🥉"][i] || i + 1}</b><img class="avatar small" src="${face(r.class, r.female)}" alt=""><div class="who"><b>${flag(r.country)} ${esc(r.name)}</b><small>${esc(r.class)} · مستوى ${r.level}</small></div><b class="num">${fmt(r.respect)} <small>احترام</small></b></div>`;
 }
 
 function rankScreen() {
@@ -222,14 +288,26 @@ function rankScreen() {
     `<div class="list one">${ranks.map(rankRow).join("") || '<p class="dim">لسه مفيش لاعيبة.</p>'}</div><button class="mini" data-go="rank">حدّث الترتيب</button>`);
 }
 
+// everyone in the round: online players first, then by respect
+function playersScreen() {
+  const list = [...ranks].sort((a, b) => b.online - a.online || b.respect - a.respect);
+  const online = list.filter((r) => r.online).length;
+  return `<section class="players"><div class="g-head"><div class="q-sign">${icon("users")}</div><div><span class="title">الجولة الأولى</span><h2>اللاعيبة</h2><div class="sub"><i class="dot on"></i> متصلين دلوقتي: <b class="num">${online}</b> من <b class="num">${list.length}</b></div></div></div>
+    <div class="p-grid">${list.map((r) => `<div class="p-card${r.name === me.name ? " me" : ""}">
+      <span class="p-face"><img class="avatar" src="${face(r.class, r.female)}" alt=""><i class="dot${r.online ? " on" : ""}" title="${r.online ? "متصل" : "مش متصل"}"></i></span>
+      <span class="p-info"><b>${flag(r.country)} ${esc(r.name)}</b><small>${esc(r.class)} - ${r.level}</small><small>الاحترام: <span class="num">${fmt(r.respect)}</span></small></span></div>`).join("")}</div>
+    <button class="mini" data-go="players">حدّث</button></section>`;
+}
+
 function render() {
   if (!me) root.innerHTML = authScreen();
   else if (me.isNew) root.innerHTML = createScreen();
+  else if (!me.country) root.innerHTML = completeScreen();
   else {
     const asleep = left(state.asleep_until);
-    const views = { home: homeScreen, rank: rankScreen, rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
+    const views = { home: homeScreen, rank: rankScreen, players: playersScreen,rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
     let body;
-    if (roundOver() && !["home", "rank"].includes(screen)) body = page("scene-city", "flag", "الجولة خلصت", "استراحة", "الجولة الجاية قريب", '<p class="dim">الترتيب لسه مفتوح.</p>');
+    if (roundOver() && !["home", "rank", "players"].includes(screen)) body = page("scene-city", "flag", "الجولة خلصت", "استراحة", "الجولة الجاية قريب", '<p class="dim">الترتيب لسه مفتوح.</p>');
     else if (left(state.jail_until) && ["rob", "cafe", "food"].includes(screen)) body = jailScreen();
     else body = views[screen]();
     root.innerHTML = topBar() + hud() + tiles()
@@ -250,8 +328,12 @@ function wire() {
   on("[data-sex]", (d) => { picked.female = d.sex === "f"; render(); });
   on("[data-go]", (d) => (d.quick ? rob(Number(d.quick)) : go(d.go)));
   on("[data-soon]", (d) => toast(d.soon + ": لسه بنبنيه، قريب."));
-  on("[data-district]", (d) => { district = d.district; last = null; render(); });
-  on("[data-rob]", (d) => rob(Number(d.rob)));
+  on("[data-filter]", (d) => { filter = d.filter; listOpen = false; last = null; render(); });
+  on("[data-open]", () => { listOpen = !listOpen; render(); root.querySelector(".pick-list .on")?.scrollIntoView({ block: "nearest" }); });
+  on("[data-pick]", (d) => { chosen = Number(d.pick); listOpen = false; last = null; remember(); render(); });
+  const all = document.getElementById("use-all");
+  if (all) all.onchange = () => { useAll = all.checked; remember(); render(); };
+  on("[data-rob]", (d) => rob(Number(d.rob), useAll));
   on("[data-order]", (d) => act(async () => { state = await api.order(Number(d.order)); sfx("join"); toast("بالهنا والشفا"); }));
   on("[data-bail]", () => act(async () => { state = await api.bail(); last = null; sfx("cash"); toast("خرجت من الحجز"); }));
 
@@ -261,15 +343,24 @@ function wire() {
     const email = document.getElementById("email").value.trim();
     act(async () => { await api.emailLink(email); toast("بعتنا اللينك. افتحه من نفس الجهاز."); });
   };
+  const age = document.getElementById("age"), country = document.getElementById("country");
+  if (age) age.oninput = () => (picked.age = age.value);
+  if (country) country.onchange = () => (picked.country = country.value);
+
   const form = document.getElementById("new");
   if (form) {
     const input = document.getElementById("name");
     input.oninput = () => (picked.name = input.value);
     form.onsubmit = (e) => {
       e.preventDefault();
-      act(async () => { await api.createPlayer(picked.name.trim(), picked.cls, picked.female); sfx("intro"); await boot(); });
+      act(async () => { await api.createPlayer(picked.name.trim(), picked.cls, picked.female, Number(picked.age), picked.country); sfx("intro"); await boot(); });
     };
   }
+  const details = document.getElementById("details");
+  if (details) details.onsubmit = (e) => {
+    e.preventDefault();
+    act(async () => { await api.setDetails(Number(picked.age), picked.country); await boot(); });
+  };
 }
 
 // count down every second; ask the server again when a timer ends and once a minute

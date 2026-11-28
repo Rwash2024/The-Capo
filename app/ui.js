@@ -7,6 +7,12 @@ export const clock = (s) => String(Math.floor(s / 60)).padStart(2, "0") + ":" + 
 const CLASS_ART = { "الحرامي": "thief", "البلطجي": "bully", "التاجر": "merchant", "المخلّص": "fixer" };
 export const face = (cls, female) => `art/avatar-${CLASS_ART[cls] || "thief"}-${female ? "f" : "m"}.jpg`;
 
+/* countries a player can pick; flags are drawn by flag-icons (MIT) because Windows has no flag emoji */
+export const COUNTRIES = { EG: "مصر", SA: "السعودية", AE: "الإمارات", KW: "الكويت", QA: "قطر", BH: "البحرين", OM: "عُمان", JO: "الأردن", PS: "فلسطين", LB: "لبنان",
+  SY: "سوريا", IQ: "العراق", YE: "اليمن", LY: "ليبيا", TN: "تونس", DZ: "الجزائر", MA: "المغرب", SD: "السودان", MR: "موريتانيا", SO: "الصومال",
+  DJ: "جيبوتي", KM: "جزر القمر", TR: "تركيا", DE: "ألمانيا", FR: "فرنسا", IT: "إيطاليا", GB: "بريطانيا", US: "أمريكا", CA: "كندا" };
+export const flag = (code) => (COUNTRIES[code] ? `<span class="fi fi-${code.toLowerCase()}" role="img" aria-label="${COUNTRIES[code]}" title="${COUNTRIES[code]}"></span>` : "");
+
 /* icons come from Lucide (ISC); if it fails to load the page simply has no icons */
 export const icon = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
 export const drawIcons = () => window.lucide?.createIcons();
