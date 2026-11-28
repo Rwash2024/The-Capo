@@ -91,9 +91,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 .op:not(:disabled):hover{border-color:var(--brass);transform:translateY(-2px)}
 .op b{display:block;font-size:14.5px}.op em{font-style:normal;font-weight:400;font-size:12px;color:var(--dim)}.op small{font-size:12px;color:var(--dim)}
 .op .go{flex:none;padding:6px 14px;border-radius:10px;background:var(--brass);color:#14110a;font-weight:700;font-size:12.5px}
-.op.warn .go{background:var(--blood);color:#fff}
 .op:disabled .go{background:var(--night-3);color:var(--dim)}
 .pct{color:var(--c);font-weight:700}
+.sleepy{color:var(--blood);font-weight:700}
+.ask{position:fixed;inset:0;z-index:55;display:grid;place-items:center;padding:16px;background:rgba(5,8,15,.72)}
+.ask-card{width:min(320px,100%);background:var(--night-3);border:1px solid var(--lamp);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px;text-align:center;animation:pop .25s ease}
+.ask-card b{font-size:17px}.ask-card p{font-size:13px;color:var(--dim)}
 .hint{padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--brass) 14%,var(--night));font-size:13px}
 
 .pick,.pick-list button{display:flex;align-items:center;gap:10px;width:100%;text-align:start;padding:10px 12px;border:1px solid var(--rule);border-radius:12px;background:var(--night)}

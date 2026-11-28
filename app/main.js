@@ -130,8 +130,8 @@ async function rob(id, all = false) {
 /* ---------- sign in and first visit ---------- */
 function authScreen() {
   return `<div class="au"><div class="au-box">
-    <img class="logo" src="art/logo-square.jpg" alt="ذا كابو">
-    <h1>ذا كابو</h1><p class="dim">بلد المعلّمين مستنياك</p>
+    <img class="logo" src="art/logo-square.jpg" alt="The Capo">
+    <h1 dir="ltr">The Capo</h1><p class="dim">بلد المعلّمين مستنياك</p>
     <button class="big" data-google>الدخول بحساب جوجل</button>
     <p class="dim">أو لينك على الإيميل، من غير باسورد</p>
     <form id="mail"><input id="email" type="email" required placeholder="name@example.com" dir="ltr" aria-label="الإيميل" autocomplete="email">
@@ -170,7 +170,7 @@ function createScreen() {
 function topBar() {
   const menuItem = (k, label) => `<button data-go="${k}" class="${screen === k ? "on" : ""}">${label}</button>`;
   return `<nav class="d-nav">
-    <button class="d-logo" data-go="home"><img src="art/logo-square.jpg" alt="">ذا كابو</button>
+    <button class="d-logo" data-go="home"><img src="art/logo-square.jpg" alt=""><bdi>The Capo</bdi></button>
     <div class="d-menu">${menuItem("home", "الرئيسية")}${menuItem("rob", "السرقة")}${menuItem("cafe", "القهوة")}${menuItem("food", "المطعم")}${menuItem("rank", "الترتيب")}${menuItem("players", "اللاعيبة")}</div>
     <span class="d-round">الجولة الأولى · <b class="num">يوم ${roundDay()} من 21</b></span>
     <button class="round-btn" data-sound aria-label="${soundEnabled() ? "اقفل الصوت" : "شغّل الصوت"}">${icon(soundEnabled() ? "volume-2" : "volume-x")}</button>
@@ -279,16 +279,48 @@ function robScreen() {
        <div class="dists">${Object.entries(DISTRICTS).map(([k, v]) => `<button class="dist${filter === k ? " on" : ""}" data-filter="${k}" style="--c:${DISTRICT_COLOR[k]}"><img src="art/district-${k}.jpg" alt=""><b>${v}</b><small>${RISK[k]} · ${ops.filter((o) => o.district === k).length} سرقات</small></button>`).join("")}</div></div>`);
 }
 
+const makesSleepy = (m) => state.fullness + m.fill >= 100;
+function sleepHint(venue) {
+  const items = menu.filter((m) => m.venue === venue), heavy = items.filter(makesSleepy).length;
+  if (!heavy) return "";
+  const what = heavy === items.length ? "أي طلب دلوقتي هينيّمك" : "في طلبات هتنيّمك";
+  return `<div class="hint">الشبع عالي (${state.fullness}/100): ${what} 5 دقايق.</div>`;
+}
+
+// a small yes/no box, so nobody falls asleep by a stray tap
+function confirmSleep(name) {
+  return new Promise((done) => {
+    const box = document.createElement("div");
+    box.className = "ask";
+    box.setAttribute("role", "alertdialog");
+    box.setAttribute("aria-label", "تأكيد الطلب");
+    box.innerHTML = `<div class="ask-card"><b>${esc(name)}</b><p>الطلب ده هيكمّل الشبع: هتنام 5 دقايق، ومفيش سرقة ولا طلبات لحد الصحيان.</p>
+      <button class="big" data-yes>اطلب ونام</button><button class="big alt" data-no>لأ، بعدين</button></div>`;
+    const close = (answer) => { box.remove(); done(answer); };
+    box.onclick = (e) => { if (e.target === box || e.target.closest("[data-no]")) close(false); else if (e.target.closest("[data-yes]")) close(true); };
+    box.onkeydown = (e) => { if (e.key === "Escape") close(false); };
+    document.body.append(box);
+    box.querySelector("[data-no]").focus();
+  });
+}
+
+async function orderItem(id) {
+  const m = menu.find((x) => x.id === id);
+  if (busy || !m) return;
+  if (makesSleepy(m) && !(await confirmSleep(m.name))) return;
+  await act(async () => { state = await api.order(id); sfx("join"); toast("بالهنا والشفا"); });
+}
+
 function menuScreen(venue) {
   const cafe = venue === "cafe", full = state.energy >= state.max_energy;
   const why = full ? "طاقتك مليانة دلوقتي." : cafe && state.coupons < 1 ? "خلصت كوبوناتك. بييجي 10 كل ساعة، أو روح المطعم." : "";
   return page(cafe ? "scene-cafe" : "scene-elders", cafe ? "coffee" : "soup", cafe ? "الحارة القديمة" : "عربية وقعدة",
     cafe ? "القهوة" : "المطعم", cafe ? "كل طلب بكوبون" : "بالفلوس بس، وبيشبّع أكتر",
     `<p class="dim">لو الشبع وصل 100 هتنام 5 دقايق.</p>
-     ${why ? `<div class="hint">${why}</div>` : ""}
+     ${why ? `<div class="hint">${why}</div>` : sleepHint(venue)}
      <div class="list">${menu.filter((m) => m.venue === venue).map((m) => {
        const off = full || state.cash < m.price || (cafe && state.coupons < 1), warn = state.fullness + m.fill >= 100;
-       return `<button class="op${warn ? " warn" : ""}" data-order="${m.id}" ${off ? "disabled" : ""}><div><b>${esc(m.name)} <em>${esc(m.note)}</em></b><small>+${m.energy} طاقة · شبع +${m.fill} · ${fmt(m.price)}$</small></div><span class="go">${warn ? "هتنام!" : "اطلب"}</span></button>`;
+       return `<button class="op" data-order="${m.id}" ${off ? "disabled" : ""}><div><b>${esc(m.name)} <em>${esc(m.note)}</em></b><small>+${m.energy} طاقة · شبع +${m.fill} · ${fmt(m.price)}$${warn ? ' · <span class="sleepy">هتنام بعدها</span>' : ""}</small></div><span class="go">اطلب</span></button>`;
      }).join("")}</div>`);
 }
 
@@ -347,7 +379,7 @@ function wire() {
   const all = document.getElementById("use-all");
   if (all) all.onchange = () => { useAll = all.checked; remember(); render(); };
   on("[data-rob]", (d) => rob(Number(d.rob), useAll));
-  on("[data-order]", (d) => act(async () => { state = await api.order(Number(d.order)); sfx("join"); toast("بالهنا والشفا"); }));
+  on("[data-order]", (d) => orderItem(Number(d.order)));
   on("[data-bail]", () => act(async () => { state = await api.bail(); last = null; sfx("cash"); toast("خرجت من الحجز"); }));
 
   const mail = document.getElementById("mail");
