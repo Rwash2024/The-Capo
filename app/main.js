@@ -123,7 +123,7 @@ function robScreen() {
 function menuScreen(venue) {
   const cafe = venue === "cafe", full = state.energy >= state.max_energy;
   return page(cafe ? "scene-cafe" : "scene-elders", `<h2>${cafe ? "القهوة" : "المطعم"}</h2>
-    <p class="dim">${cafe ? "كل طلب بكوبون، والكوبون الجديد كل ساعة." : "بالفلوس بس، وبيشبّع أكتر."} لو الشبع وصل 100 هتنام 30 دقيقة.</p>
+    <p class="dim">${cafe ? "كل طلب بكوبون، والكوبون الجديد كل ساعة." : "بالفلوس بس، وبيشبّع أكتر."} لو الشبع وصل 100 هتنام 5 دقايق.</p>
     ${full ? '<p class="dim">طاقتك مليانة دلوقتي.</p>' : ""}
     <div class="list">${menu.filter((m) => m.venue === venue).map((m) => {
       const off = full || state.cash < m.price || (cafe && state.coupons < 1);
