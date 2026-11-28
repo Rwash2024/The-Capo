@@ -136,6 +136,8 @@ function authScreen() {
     <p class="dim">أو لينك على الإيميل، من غير باسورد</p>
     <form id="mail"><input id="email" type="email" required placeholder="name@example.com" dir="ltr" aria-label="الإيميل" autocomplete="email">
       <button class="big alt" type="submit">ابعت اللينك</button></form>
+    <p class="dim">لعبة مجانية على الموبايل والكمبيوتر: عصابات في مدينة خيالية، سرقة وشلّة وترتيب. من سن 16.</p>
+    <p class="dim">بدخولك إنت موافق على <a href="terms.html">شروط اللعب</a> و<a href="privacy.html">سياسة الخصوصية</a>.</p>
   </div></div>`;
 }
 
