@@ -281,7 +281,7 @@ function robScreen() {
 
 function menuScreen(venue) {
   const cafe = venue === "cafe", full = state.energy >= state.max_energy;
-  const why = full ? "طاقتك مليانة دلوقتي." : cafe && state.coupons < 1 ? "خلصت كوبوناتك. كوبون جديد كل ساعة، أو روح المطعم." : "";
+  const why = full ? "طاقتك مليانة دلوقتي." : cafe && state.coupons < 1 ? "خلصت كوبوناتك. بييجي 10 كل ساعة، أو روح المطعم." : "";
   return page(cafe ? "scene-cafe" : "scene-elders", cafe ? "coffee" : "soup", cafe ? "الحارة القديمة" : "عربية وقعدة",
     cafe ? "القهوة" : "المطعم", cafe ? "كل طلب بكوبون" : "بالفلوس بس، وبيشبّع أكتر",
     `<p class="dim">لو الشبع وصل 100 هتنام 5 دقايق.</p>

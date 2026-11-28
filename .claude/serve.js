@@ -2,7 +2,7 @@
 const http=require("http"),fs=require("fs"),path=require("path");
 // "node serve.js app 3000" serves the real game; no arguments serves the project for the prototype.
 const root=path.resolve(__dirname,"..",process.argv[2]||".");
-const types={".html":"text/html; charset=utf-8",".jpg":"image/jpeg",".png":"image/png",".mp3":"audio/mpeg",".js":"text/javascript",".css":"text/css"};
+const types={".html":"text/html; charset=utf-8",".jpg":"image/jpeg",".png":"image/png",".mp3":"audio/mpeg",".js":"text/javascript",".json":"application/json",".css":"text/css"};
 http.createServer((q,r)=>{
   let p=decodeURIComponent(q.url.split("?")[0]);if(p==="/")p=process.argv[2]?"/index.html":"/prototype/ui-look.html";
   const f=path.join(root,p);
