@@ -190,6 +190,22 @@ function hud() {
   </header>`;
 }
 
+// on a phone the numbers scroll away, so a slim bar keeps energy, fullness and cash in sight
+function miniBar() {
+  const meter = (ic, label, value, max, color) => `<div class="m-meter" aria-label="${label} ${value} من ${max}">${icon(ic)}<div class="bar"><i style="width:${(value / max) * 100}%;--c:${color}"></i></div><b class="num">${value}/${max}</b></div>`;
+  return `<div class="m-bar">${meter("zap", "الطاقة", state.energy, state.max_energy, "var(--lamp)")}${meter("soup", "الشبع", state.fullness, 100, "var(--green)")}<b class="num m-cash">${fmt(state.cash)}$</b></div>`;
+}
+let hudWatch;
+function watchHud() {
+  hudWatch?.disconnect();
+  const hud = root.querySelector(".d-bars"), bar = root.querySelector(".m-bar");
+  if (!hud || !bar) return;
+  const place = () => bar.classList.toggle("show", hud.getBoundingClientRect().bottom < 8);
+  hudWatch = new IntersectionObserver(place, { threshold: [0, 0.05, 0.1] });
+  hudWatch.observe(hud);
+  place();
+}
+
 const tiles = () => `<nav class="ptiles" aria-label="أماكن البلد">${TILES.map(([k, art, pos, label]) => k
   ? `<button class="ptile${screen === k ? " on" : ""}" data-go="${k}"><img src="art/${art}.jpg" style="object-position:${pos}" alt=""><span>${label}</span></button>`
   : `<button class="ptile soon" data-soon="${label}"><img src="art/${art}.jpg" style="object-position:${pos}" alt=""><em>قريب</em><span>${label}</span></button>`).join("")}</nav>`;
@@ -357,13 +373,14 @@ function render() {
     if (roundOver() && !["home", "rank", "players"].includes(screen)) body = page("scene-city", "flag", "الجولة خلصت", "استراحة", "الجولة الجاية قريب", '<p class="dim">الترتيب لسه مفتوح.</p>');
     else if (left(state.jail_until) && ["rob", "cafe", "food"].includes(screen)) body = jailScreen();
     else body = views[screen]();
-    root.innerHTML = topBar() + hud() + tiles()
+    root.innerHTML = miniBar() + topBar() + hud() + tiles()
       + (asleep ? `<div class="sleep">نوم من كتر الأكل. باقي على الصحيان <b class="num" data-until="${state.asleep_until}">${clock(asleep)}</b></div>` : "")
       + `<main class="screen">${body}</main>` + dock();
     root.querySelector(".ptile.on")?.scrollIntoView({ block: "nearest", inline: "center" });
   }
   drawIcons();
   wire();
+  watchHud();
 }
 
 function wire() {
@@ -427,6 +444,12 @@ setInterval(async () => {
     scrollTo(0, keep);
   }
 }, 1000);
+
+// the observer only fires at its edges; this keeps the bar right during fast jumps too
+addEventListener("scroll", () => {
+  const hud = root.querySelector(".d-bars");
+  if (hud) root.querySelector(".m-bar")?.classList.toggle("show", hud.getBoundingClientRect().bottom < 8);
+}, { passive: true });
 
 api.onAuth(boot);
 boot();

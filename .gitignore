@@ -7,3 +7,6 @@ assets/art/
 .env
 .env.*
 node_modules/
+
+# Google OAuth secret downloads must never be committed
+client_secret*.json
