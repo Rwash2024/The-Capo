@@ -1,0 +1,9 @@
+# screen recordings of another game, and too big for GitHub
+*.mp4
+# original full-size art stays on the owner's disk; the game ships the light copies
+assets/art/
+# local tool settings and secrets
+.claude/settings.local.json
+.env
+.env.*
+node_modules/

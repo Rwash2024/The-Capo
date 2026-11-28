@@ -1,0 +1,38 @@
+// Everything the game asks the server for. The server decides every result; this file only asks.
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
+import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
+
+const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+const here = () => location.origin + location.pathname;
+
+async function take(request) {
+  const { data, error } = await request;
+  if (!error) return data;
+  // our own functions raise Arabic messages (code P0001); anything else gets one plain sentence
+  throw new Error(error.code === "P0001" ? error.message : "حصلت مشكلة في الاتصال. جرّب تاني.");
+}
+
+export const api = {
+  async session() { return (await db.auth.getSession()).data.session; },
+  onAuth(fn) { db.auth.onAuthStateChange((event) => { if (event === "SIGNED_IN" || event === "SIGNED_OUT") setTimeout(fn, 0); }); },
+  async google() {
+    const { error } = await db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: here() } });
+    if (error) throw new Error("الدخول بجوجل لسه مش متظبط.");
+  },
+  async emailLink(email) {
+    const { error } = await db.auth.signInWithOtp({ email, options: { emailRedirectTo: here() } });
+    if (error) throw new Error("معرفناش نبعت اللينك. اتأكد من الإيميل وجرّب بعد شوية.");
+  },
+  signOut: () => db.auth.signOut(),
+
+  profile: (id) => take(db.from("profiles").select("*").eq("id", id).maybeSingle()),
+  rounds: () => take(db.from("rounds").select("*").order("no", { ascending: false }).limit(1)),
+  operations: () => take(db.from("operations").select("*").order("id")),
+  menu: () => take(db.from("menu_items").select("*").order("id")),
+  createPlayer: (name, cls, female) => take(db.rpc("create_player", { p_name: name, p_class: cls, p_female: female })),
+  state: () => take(db.rpc("my_state")),
+  rob: (id) => take(db.rpc("rob", { p_operation: id })),
+  order: (id) => take(db.rpc("order_item", { p_item: id })),
+  bail: () => take(db.rpc("pay_bail")),
+  leaderboard: () => take(db.rpc("leaderboard")),
+};

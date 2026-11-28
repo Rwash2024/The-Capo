@@ -1,0 +1,9 @@
+# The Capo (ذا كابو)
+
+Original Arabic-first mobile gang/crime game. Built by the owner and Claude only.
+Read `docs/DECISIONS.md` before starting work; add every new decision there with its date.
+
+- Language: Egyptian Arabic in UI and in chat with the owner. RTL everywhere.
+- Never copy names, art or text from The Crims or other games. Same genre only.
+- Money buys time or cosmetics, never power. No real-money gambling.
+- Prototypes live in `prototype/` and are throwaway.

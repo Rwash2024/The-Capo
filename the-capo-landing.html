@@ -1,0 +1,285 @@
+<title>The Capo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Changa:wght@400;500;600;700;800&display=swap">
+<style>
+/* Layout: night-city poster. Changa (the game's chosen face) for everything, skyline canvas behind the hero; single dark theme by design */
+:root{
+  --night:#0D1220; --night-2:#141B2E; --ink:#ECE6D8; --dim:#A9A79F; --rule:#2A3350;
+  --brass:#D4A24C; --brass-deep:#9C7330; --lamp:#F2C46B; --ok:#7FC8A9; --err:#E8836F;
+  --ruqaa:"Changa",Tahoma,sans-serif;
+  --wordmark:"Changa",Tahoma,sans-serif;
+  --body:"Changa",Tahoma,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--night);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.8;margin:0}
+.in{max-width:1040px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{margin:0;text-wrap:balance;font-weight:700}
+p{margin:0}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--lamp);outline-offset:3px}
+
+/* HERO */
+.hero{position:relative;overflow:hidden;margin-top:calc(-1 * env(safe-area-inset-top,0px));border-bottom:1px solid var(--rule)}
+#sky{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hero .in{position:relative;padding-block:calc(env(safe-area-inset-top,0px) + 28px) 110px;display:flex;flex-direction:column;gap:22px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.mark{font-family:var(--wordmark);font-weight:800;letter-spacing:.18em;font-size:1.05rem;direction:ltr}
+.mark small{font-family:var(--ruqaa);letter-spacing:0;font-weight:700;font-size:1.1rem;margin-inline-start:10px;color:var(--brass)}
+.soon{font-size:.8rem;color:var(--night);background:var(--brass);padding:3px 10px;border-radius:3px;font-weight:600}
+.hero-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 65%}
+.hero-shade{position:absolute;inset:0;background:radial-gradient(55% 50% at 50% 34%,rgba(13,18,32,.25),rgba(13,18,32,.85) 72%),linear-gradient(180deg,rgba(13,18,32,.6),rgba(13,18,32,.15) 35%,var(--night) 100%)}
+.logo{display:block;margin:6px auto 0;width:min(330px,72vw);aspect-ratio:1;height:auto;object-fit:cover;object-position:50% 50%;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent),linear-gradient(transparent,#000 3%,#000 97%,transparent);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent),linear-gradient(transparent,#000 3%,#000 97%,transparent);mask-composite:intersect;
+  filter:drop-shadow(0 0 36px rgba(242,196,107,.28))}
+.ar-name{font-family:var(--ruqaa);text-align:center;font-size:clamp(1.8rem,5vw,2.6rem);color:var(--brass);margin-top:-6px}
+.hero h1{font-family:var(--ruqaa);text-align:center;font-size:clamp(1.6rem,4.4vw,2.4rem);font-weight:600;margin-top:10px}
+.hero .sub{text-align:center;max-width:52ch;margin:0 auto;color:var(--dim);font-size:1.05rem}
+.ctas{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+.btn{display:inline-flex;align-items:center;gap:8px;font-family:var(--body);font-size:1rem;font-weight:600;padding:12px 22px;border-radius:4px;text-decoration:none;cursor:pointer;border:1px solid transparent;transition:transform .15s ease,background .15s ease}
+.btn:hover{transform:translateY(-1px)}
+.btn.main{background:var(--brass);color:var(--night)}
+.btn.main:hover{background:var(--lamp)}
+.btn.ghost{border-color:var(--rule);color:var(--ink);background:rgba(13,18,32,.6)}
+.meta{text-align:center;font-size:.85rem;color:var(--dim)}
+
+/* SECTIONS */
+section{padding-block:72px;border-bottom:1px solid var(--rule)}
+section .in{display:flex;flex-direction:column;gap:28px}
+.kicker{font-size:.8rem;font-weight:600;color:var(--brass);letter-spacing:.04em}
+h2{font-family:var(--ruqaa);font-size:clamp(1.9rem,4.6vw,2.6rem);line-height:1.35}
+.lead{color:var(--dim);max-width:60ch}
+
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0;border-top:1px solid var(--rule)}
+.step{padding:22px 18px 6px 18px;border-inline-start:1px solid var(--rule);display:flex;flex-direction:column;gap:8px;min-width:0}
+.step:first-child{border-inline-start:0}
+.step b{font-family:var(--wordmark);font-size:2.2rem;color:var(--brass-deep);line-height:1;direction:ltr;text-align:start}
+.step h3{font-size:1.15rem;font-weight:600}
+.step p{color:var(--dim);font-size:.95rem}
+
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.dist{background:var(--night-2);border:1px solid var(--rule);border-radius:4px;padding:16px;display:flex;flex-direction:column;gap:6px;min-width:0;position:relative}
+.dist::before{content:"";width:10px;height:10px;border-radius:2px;background:var(--c);display:block}
+.dist h3{font-family:var(--ruqaa);font-size:1.4rem;font-weight:700}
+.dist p{color:var(--dim);font-size:.9rem;line-height:1.7}
+
+.promises{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:22px 32px}
+.promise{display:flex;flex-direction:column;gap:4px;border-top:2px solid var(--brass);padding-top:14px}
+.promise h3{font-size:1.1rem;font-weight:600}
+.promise p{color:var(--dim);font-size:.95rem}
+
+/* SIGNUP */
+.signup{background:var(--night-2)}
+.signup .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:40px;align-items:start}
+@media (max-width:760px){.signup .in{grid-template-columns:1fr}}
+.perks{display:flex;flex-direction:column;gap:10px;padding:0;margin:0;list-style:none}
+.perks li{display:flex;gap:10px;align-items:baseline}
+.perks li::before{content:"";flex:0 0 8px;height:8px;background:var(--brass);transform:rotate(45deg);margin-top:.6em}
+form{display:flex;flex-direction:column;gap:16px;background:var(--night);border:1px solid var(--rule);border-radius:6px;padding:22px}
+label{font-size:.9rem;font-weight:500;display:flex;flex-direction:column;gap:6px}
+input,select{font-family:var(--body);font-size:1rem;color:var(--ink);background:var(--night-2);border:1px solid var(--rule);border-radius:4px;padding:10px 12px;width:100%}
+input:focus,select:focus{border-color:var(--brass);outline:none}
+.hint{font-size:.8rem;color:var(--dim);font-weight:400}
+fieldset{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+legend{font-size:.9rem;font-weight:500;padding:0;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{flex-direction:row;align-items:center;gap:0;font-weight:400}
+.chips input{position:absolute;opacity:0;width:1px;height:1px}
+.chips span{border:1px solid var(--rule);border-radius:999px;padding:5px 14px;font-size:.9rem;cursor:pointer;transition:background .15s,border-color .15s}
+.chips input:checked + span{background:var(--brass);color:var(--night);border-color:var(--brass)}
+.chips input:focus-visible + span{outline:2px solid var(--lamp);outline-offset:2px}
+.check{flex-direction:row;align-items:flex-start;gap:10px;font-weight:400;font-size:.9rem}
+.check input{width:18px;height:18px;flex:0 0 18px;margin-top:.35em;accent-color:var(--brass)}
+.msg{font-size:.95rem;border-radius:4px;padding:10px 12px}
+.msg.ok{background:rgba(127,200,169,.12);color:var(--ok)}
+.msg.err{background:rgba(232,131,111,.12);color:var(--err)}
+form .btn{justify-content:center}
+
+footer{padding-block:28px 40px;color:var(--dim);font-size:.85rem}
+footer .in{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+</style>
+
+<header class="hero">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <img class="hero-bg" src="assets/web/district-hara.jpg" alt="" aria-hidden="true">
+  <div class="hero-shade" aria-hidden="true"></div>
+  <div class="in">
+    <div class="bar">
+      <span class="mark">THE CAPO<small>ذا كابو</small></span>
+      <span class="soon">الجولة التجريبية قريب</span>
+    </div>
+    <img class="logo" src="assets/web/logo-square.jpg" alt="The Capo">
+    <div class="ar-name">ذا كابو</div>
+    <h1>المدينة مستنية كبيرها.</h1>
+    <p class="sub">لعبة عصابات عربية على الموبايل. كوّن شلّتك، اسرق، اتدرّب، واحكم الحي قبل ما الجولة تخلص.</p>
+    <div class="ctas">
+      <a class="btn main" href="#join">احجز اسمك قبل الجولة الأولى</a>
+      <a class="btn ghost" href="#how">إزاي بتتلعب؟</a>
+    </div>
+    <p class="meta">مجانية · أندرويد وآيفون · ١٦+</p>
+  </div>
+</header>
+
+<section id="how">
+  <div class="in">
+    <span class="kicker">إزاي بتتلعب</span>
+    <h2>من ولد في الحارة لكابو المدينة</h2>
+    <div class="steps">
+      <div class="step"><b>1</b><h3>اسرق</h3><p>ابدأ بحاجات صغيرة في الحارة، وكل ما تكبر تفتحلك عمليات أكبر وأخطر.</p></div>
+      <div class="step"><b>2</b><h3>اتدرّب</h3><p>قوّي مهاراتك: الدراع، العقل، والكاريزما. كل واحدة بتفتح طريقة لعب مختلفة.</p></div>
+      <div class="step"><b>3</b><h3>كوّن شلّتك</h3><p>ادخل عصابة أو اعمل بتاعتك. خزنة واحدة، خطة واحدة، وشات بينكم.</p></div>
+      <div class="step"><b>4</b><h3>احكم الحي</h3><p>اهجم، ودافع عن أرضك، واطلع على ترتيب الجولة قبل ما العداد يخلص.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="in">
+    <span class="kicker">بلد المعلّمين</span>
+    <h2>خمس أحياء، وكل حي ليه كبير</h2>
+    <p class="lead">بلد المعلّمين مدينة عربية خيالية. كل حي فيها ليه شغله وناسه، واللي يمسك حي بياخد نصيب من كل اللي بيحصل فيه.</p>
+    <div class="map">
+      <div class="dist" style="--c:#C8794A"><h3>الحارة القديمة</h3><p>البداية. سرقات صغيرة، ومحلات، وناس عارفة كل حاجة.</p></div>
+      <div class="dist" style="--c:#5B8DB8"><h3>الميناء</h3><p>الشحنات بتيجي بالليل. اللي يعرف المواعيد يكسب.</p></div>
+      <div class="dist" style="--c:#D4A24C"><h3>الأبراج</h3><p>وسط البلد. بنوك وشركات وفلوس كبيرة، وحراسة أكبر.</p></div>
+      <div class="dist" style="--c:#8E6BB8"><h3>السوق السودا</h3><p>كل حاجة ليها تمن: سلاح، معلومة، أو خدمة.</p></div>
+      <div class="dist" style="--c:#7FA36A"><h3>أطراف الصحرا</h3><p>مخازن بعيدة عن العين، ومكان تتقابل فيه العصابات.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="in">
+    <span class="kicker">ليه ذا كابو</span>
+    <h2>اتعملت لينا من الأول</h2>
+    <div class="promises">
+      <div class="promise"><h3>عربي من الأساس</h3><p>مش ترجمة. الكلام والهزار والأماكن من شارعنا.</p></div>
+      <div class="promise"><h3>جولة جديدة كل كام أسبوع</h3><p>الكل بيبدأ من الصفر، فاللي داخل جديد عنده فرصة زي القديم.</p></div>
+      <div class="promise"><h3>الفلوس متشتريش الفوز</h3><p>المتجر فيه أشكال وحاجات بتوفر وقت، لكن القوة بتيجي من اللعب والشلّة.</p></div>
+      <div class="promise"><h3>خمس دقايق تكفي</h3><p>ادخل، اعمل حركتك، واخرج. اللعبة هتبعتلك لما حد يقرب من أرضك.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="signup" id="join">
+  <div class="in">
+    <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+      <span class="kicker">الجولة التجريبية</span>
+      <h2>احجز اسمك قبل ما حد ياخده</h2>
+      <p class="lead">أول جولة هتبقى لعدد محدود. سجّل دلوقتي، وهنبعتلك أول ما تفتح.</p>
+      <ul class="perks">
+        <li>دخول للجولة التجريبية قبل الإطلاق</li>
+        <li>اسمك في اللعبة محجوز ليك</li>
+        <li>لقب «من المؤسسين» يفضل معاك على طول</li>
+      </ul>
+    </div>
+    <form id="signup" novalidate>
+      <label for="f-name">اسمك في اللعبة
+        <input id="f-name" name="name" maxlength="20" placeholder="مثلًا: المعلم" autocomplete="nickname" required>
+      </label>
+      <label for="f-contact">رقم واتساب أو إيميل
+        <input id="f-contact" name="contact" placeholder="01xxxxxxxxx أو name@mail.com" autocomplete="email" inputmode="email" required dir="ltr" style="text-align:right">
+        <span class="hint">هنستخدمه بس علشان نقولك إن الجولة فتحت.</span>
+      </label>
+      <label for="f-country">بلدك
+        <select id="f-country" name="country" required>
+          <option value="">اختار</option>
+          <option>مصر</option><option>السعودية</option><option>الإمارات</option><option>الكويت</option>
+          <option>قطر</option><option>البحرين</option><option>عُمان</option><option>الأردن</option>
+          <option>العراق</option><option>لبنان</option><option>سوريا</option><option>فلسطين</option>
+          <option>المغرب</option><option>الجزائر</option><option>تونس</option><option>ليبيا</option>
+          <option>السودان</option><option>اليمن</option><option>بلد تاني</option>
+        </select>
+      </label>
+      <fieldset>
+        <legend>إيه أكتر حاجة شدّتك؟ <span class="hint">(اختار اللي يعجبك)</span></legend>
+        <div class="chips">
+          <label for="i-gang"><input type="checkbox" id="i-gang" name="interest" value="gang"><span>العصابة والشلّة</span></label>
+          <label for="i-pvp"><input type="checkbox" id="i-pvp" name="interest" value="pvp"><span>الهجوم على لاعبين</span></label>
+          <label for="i-rank"><input type="checkbox" id="i-rank" name="interest" value="rank"><span>الترتيب والجوايز</span></label>
+          <label for="i-story"><input type="checkbox" id="i-story" name="interest" value="story"><span>القصة والمدينة</span></label>
+          <label for="i-arabic"><input type="checkbox" id="i-arabic" name="interest" value="arabic"><span>إنها عربي</span></label>
+        </div>
+      </fieldset>
+      <label class="check" for="f-age"><input type="checkbox" id="f-age" name="age16" required><span>عندي ١٦ سنة أو أكتر، وموافق إنكم تتواصلوا معايا بخصوص اللعبة.</span></label>
+      <div id="msg" class="msg" role="status" hidden></div>
+      <button class="btn main" type="submit">احجز اسمي</button>
+    </form>
+  </div>
+</section>
+
+<footer>
+  <div class="in">
+    <span>© ٢٠٢٦ The Capo · ذا كابو</span>
+    <span>لعبة خيالية. أي تشابه مع أشخاص أو أماكن حقيقية صدفة.</span>
+  </div>
+</footer>
+
+<script>
+/* Skyline: deterministic towers with lit windows, redrawn on resize */
+(function(){
+  const c=document.getElementById('sky'), x=c.getContext('2d');
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let lit=[];
+  function rnd(s){return function(){s=(s*9301+49297)%233280;return s/233280}}
+  function draw(){
+    const r=c.getBoundingClientRect(), d=Math.min(devicePixelRatio||1,2);
+    c.width=r.width*d; c.height=r.height*d; x.setTransform(d,0,0,d,0,0);
+    const W=r.width,H=r.height;
+    const g=x.createLinearGradient(0,0,0,H); g.addColorStop(0,'#0B1020'); g.addColorStop(.7,'#161D33'); g.addColorStop(1,'#2A2436');
+    x.fillStyle=g; x.fillRect(0,0,W,H);
+    // moon
+    x.fillStyle='rgba(236,230,216,.9)'; x.beginPath(); x.arc(W*.16,H*.16,26,0,7); x.fill();
+    x.fillStyle='#0B1020'; x.beginPath(); x.arc(W*.16+11,H*.16-6,24,0,7); x.fill();
+    const R=rnd(7); lit=[];
+    [[.55,'#121829',.55],[.75,'#0E1322',1]].forEach(([maxH,col,win])=>{
+      let px=0;
+      while(px<W){
+        const bw=30+R()*70, bh=H*(.12+R()*maxH*.5);
+        const top=H-bh; x.fillStyle=col; x.fillRect(px,top,bw,bh);
+        if(R()<.25){x.fillRect(px+bw*.4,top-18,4,18)}
+        if(R()<.15){x.beginPath();x.arc(px+bw/2,top,bw*.3,Math.PI,0);x.fill()}
+        if(win===1){
+          for(let wy=top+10;wy<H-8;wy+=14){for(let wx=px+6;wx<px+bw-8;wx+=11){
+            if(R()<.18){lit.push([wx,wy]);x.fillStyle=R()<.8?'rgba(242,196,107,.75)':'rgba(212,162,76,.45)';x.fillRect(wx,wy,5,7)}
+          }}
+        }
+        px+=bw+2+R()*6;
+      }
+    });
+    const f=x.createLinearGradient(0,H*.35,0,0); f.addColorStop(0,'rgba(13,18,32,0)'); f.addColorStop(1,'rgba(13,18,32,.5)');
+    x.fillStyle=f; x.fillRect(0,0,W,H);
+  }
+  draw(); addEventListener('resize',draw);
+  if(!reduce){
+    setInterval(()=>{ if(!lit.length) return;
+      const [wx,wy]=lit[Math.floor(Math.random()*lit.length)];
+      x.fillStyle=Math.random()<.5?'rgba(242,196,107,.8)':'#0E1322'; x.fillRect(wx,wy,5,7);
+    },350);
+  }
+})();
+
+/* Signup: validates here. Sending is not wired yet (preview); swap submitSignup() for the real endpoint at deploy. */
+async function submitSignup(data){ return {preview:true}; }
+
+const form=document.getElementById('signup'), msg=document.getElementById('msg');
+function show(t,kind){msg.textContent=t;msg.className='msg '+kind;msg.hidden=false}
+form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const name=form.name.value.trim(), contact=form.contact.value.trim(), country=form.country.value;
+  const phone=/^\+?[0-9\s-]{8,16}$/.test(contact), email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+  if(name.length<2) return show('اكتب اسم في اللعبة من حرفين على الأقل.','err');
+  if(!phone&&!email) return show('اكتب رقم واتساب صحيح (أرقام بس) أو إيميل صحيح.','err');
+  if(!country) return show('اختار بلدك من القايمة.','err');
+  if(!form.age16.checked) return show('لازم توافق على شرط السن والتواصل علشان نسجلك.','err');
+  const interests=[...form.querySelectorAll('input[name=interest]:checked')].map(i=>i.value);
+  const res=await submitSignup({name,contact,country,interests,at:new Date().toISOString()});
+  if(res&&res.preview){ show('البيانات سليمة. دي نسخة معاينة، والتسجيل لسه مش متوصل بقاعدة بيانات.','ok'); return; }
+  show('تمام يا '+name+'، اسمك اتحجز. هنبعتلك أول ما الجولة تفتح.','ok'); form.reset();
+});
+</script>

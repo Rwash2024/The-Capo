@@ -1,0 +1,212 @@
+<title>خطة لعبة العصابات</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;700&display=swap">
+<style>
+/* Layout: one readable RTL column, a city-block "ticket" header, sections as plain stacked blocks; tables scroll inside their own box */
+:root{
+  --bg:#F3F4F6; --surface:#FFFFFF; --fg:#1A1E26; --muted:#5A6271; --line:#DCE0E6;
+  --accent:#0E6B6B; --accent-soft:#E2F0EF; --amber:#A86C0C; --amber-soft:#FBF0DC;
+  --bad:#A33A2C; --bad-soft:#F8E6E3;
+  --display:"Reem Kufi","IBM Plex Sans Arabic",Tahoma,sans-serif;
+  --body:"IBM Plex Sans Arabic",Tahoma,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12151B; --surface:#1A1F27; --fg:#E7EAEF; --muted:#9AA3B2; --line:#2C333E;
+  --accent:#4FBDB6; --accent-soft:#163331; --amber:#E2A748; --amber-soft:#3A2C14;
+  --bad:#E57E6E; --bad-soft:#3A1E1A; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#12151B; --surface:#1A1F27; --fg:#E7EAEF; --muted:#9AA3B2; --line:#2C333E;
+  --accent:#4FBDB6; --accent-soft:#163331; --amber:#E2A748; --amber-soft:#3A2C14;
+  --bad:#E57E6E; --bad-soft:#3A1E1A; color-scheme:dark }
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.75;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+.wrap{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;line-height:1.3;margin:0}
+h1{font-size:clamp(1.9rem,5vw,2.6rem);font-weight:700}
+h2{font-size:1.45rem;font-weight:700;display:flex;align-items:baseline;gap:10px}
+h3{font-size:1.08rem;font-weight:500}
+p{margin:0;max-width:65ch}
+ul,ol{margin:0;padding-inline-start:1.2em;display:flex;flex-direction:column;gap:6px}
+.muted{color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+section{display:flex;flex-direction:column;gap:14px}
+.step{font-family:var(--body);font-size:.8rem;font-weight:600;color:var(--accent);letter-spacing:.02em}
+
+header{display:flex;flex-direction:column;gap:14px;padding-bottom:28px;border-bottom:2px solid var(--fg)}
+.tag{align-self:flex-start;font-size:.8rem;font-weight:600;color:var(--accent);background:var(--accent-soft);padding:3px 10px;border-radius:4px}
+.lede{font-size:1.1rem;max-width:62ch}
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:6px}
+.verdict div{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.verdict b{font-family:var(--display);font-size:1.4rem;font-weight:700}
+.verdict span{font-size:.85rem;color:var(--muted)}
+.verdict .lo b{color:var(--bad)} .verdict .hi b{color:var(--accent)}
+
+/* core loop */
+.loop{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.loop span{background:var(--surface);border:1px solid var(--line);padding:6px 12px;border-radius:999px;font-weight:500;font-size:.95rem}
+.loop i{font-style:normal;color:var(--muted)}
+.loop .end{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.box.in h3{color:var(--accent)} .box.out h3{color:var(--muted)}
+
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:.95rem}
+th,td{text-align:start;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:.85rem;color:var(--muted);background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+tfoot td{font-weight:700;background:var(--amber-soft)}
+
+.pill{display:inline-block;font-size:.78rem;font-weight:600;padding:1px 8px;border-radius:4px;white-space:nowrap}
+.pill.ok{background:var(--accent-soft);color:var(--accent)}
+.pill.no{background:var(--bad-soft);color:var(--bad)}
+.pill.mid{background:var(--amber-soft);color:var(--amber)}
+
+.gates{display:flex;flex-direction:column;gap:0;border-inline-start:2px solid var(--line);margin-inline-start:6px}
+.gate{position:relative;padding:4px 22px 18px 0;padding-inline-start:22px;padding-inline-end:0;display:flex;flex-direction:column;gap:4px}
+.gate::before{content:"";position:absolute;inset-inline-start:-7px;top:10px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--accent)}
+.gate .when{font-size:.82rem;font-weight:600;color:var(--accent)}
+.gate .pass{font-size:.92rem;background:var(--accent-soft);border-radius:4px;padding:4px 10px;align-self:flex-start}
+
+.note{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padding-top:12px}
+.decide{background:var(--surface);border:2px solid var(--fg);border-radius:6px;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+</style>
+
+<div class="wrap">
+
+<header>
+  <span class="tag">خطة صفحة واحدة · مسودة أولى · ٢٦ نوفمبر ٢٠٢٦</span>
+  <h1>خطة لعبة العصابات</h1>
+  <p class="lede">لعبة عصابات وجريمة <b>عربية من الأساس</b> على الموبايل. المجتمع هو قلبها، وبتشتغل بنظام جولات، ودخلها عادل من غير ما الفلوس تشتري الفوز. الهدف من الخطة إننا نعرف هل الفكرة تستاهل قبل ما نصرف عليها كتير.</p>
+  <div class="verdict">
+    <div class="lo"><b class="num">أقل من ٥٪</b><span>فرصة نسخة مكررة على المتصفح إنها تجيب فلوس بجد</span></div>
+    <div class="hi"><b class="num">١٥–٢٥٪</b><span>فرصة الزاوية دي لو اتنفذت صح (تقدير شخصي، مش رقم من دراسة)</span></div>
+    <div><b class="num">٤–٥ شهور</b><span>لحد قرار «نكمّل ولا نوقف» بناءً على أرقام حقيقية</span></div>
+  </div>
+</header>
+
+<section>
+  <h2>الفكرة والفرق</h2>
+  <p>نفس نوع ألعاب الجريمة النصية، بس بفكرة وعالم وأسماء ورسومات بتاعتنا إحنا. شفنا في The Crims جمهور عربي نشيط بيكتب أدلة بمجهوده، والأخبار هناك إنجليزي. يعني الجمهور موجود ومحدش مهتم بيه كفاية.</p>
+  <ul>
+    <li><b>موبايل الأول:</b> جلسات من ٣ لـ٥ دقايق كذا مرة في اليوم، وإشعارات لما الطاقة تتملى أو لما حد يهاجمك.</li>
+    <li><b>عربي أصلي:</b> لهجة مصرية في البداية، ومدن وأماكن وهزار من الشارع العربي.</li>
+    <li><b>العصابة هي الأساس:</b> شات للعصابة، خطط هجوم مع بعض، وحروب بين العصابات. وده بيخلي الناس تجيب أصحابها.</li>
+    <li><b>جولات كل ٤–٦ أسابيع:</b> الكل يبدأ من الصفر، فاللاعب الجديد عنده فرصة.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>الجمهور</h2>
+  <div class="two">
+    <div class="box">
+      <h3>مين</h3>
+      <ul><li>شباب من ١٨ لـ٣٥ سنة، معظمهم على أندرويد</li><li>بيحبوا المنافسة والشلة أكتر من الجرافيكس</li><li>لعبوا ألعاب استراتيجية أو ألعاب متصفح قبل كده</li></ul>
+    </div>
+    <div class="box">
+      <h3>فين</h3>
+      <ul><li><b>مصر:</b> أول سوق (عدد كبير ونفهمه كويس)</li><li><b>الخليج:</b> أعلى إنفاق للاعب</li><li><b>الشام والمغرب العربي:</b> المرحلة التانية</li></ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>حلقة اللعب الأساسية</h2>
+  <div class="loop">
+    <span>سرقة</span><i>←</i><span>فلوس واحترام</span><i>←</i><span>تدريب وتطوير</span><i>←</i><span>الانضمام لعصابة</span><i>←</i><span>هجوم ودفاع</span><i>←</i><span class="end">ترتيب الجولة</span>
+  </div>
+  <p class="muted">النسخة الأولى فيها الحلقة دي بس. أي حاجة مش بتخدمها تتأجل.</p>
+</section>
+
+<section>
+  <h2>نموذج الربح</h2>
+  <p>القاعدة: <b>الفلوس بتوفر وقت أو بتغير الشكل، لكن مبتشتريش قوة.</b> لما اللي بيدفع يكسب على طول، اللعبة بتموت.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>المصدر</th><th>بيدي إيه</th><th>الحكم</th></tr></thead>
+    <tbody>
+      <tr><td>Battle Pass لكل جولة</td><td>مكافآت شكلية وألقاب على مدار الجولة</td><td><span class="pill ok">الأساسي</span></td></tr>
+      <tr><td>اشتراك VIP شهري</td><td>طابور مهام أطول، إحصائيات، وراحة من غير قوة زيادة</td><td><span class="pill ok">آمن</span></td></tr>
+      <tr><td>أشكال وأزياء وعربيات</td><td>شكل الشخصية وشعار العصابة</td><td><span class="pill ok">آمن</span></td></tr>
+      <tr><td>إعلانات بمكافأة</td><td>المشاهدة اختيارية مقابل طاقة صغيرة</td><td><span class="pill mid">بحدود يومية</span></td></tr>
+      <tr><td>صناديق الحظ (Loot boxes)</td><td>جوايز عشوائية بفلوس حقيقية</td><td><span class="pill mid">بلاش في الأول</span></td></tr>
+      <tr><td>كازينو تقدر تسحب منه فلوس</td><td>قمار بفلوس حقيقية</td><td><span class="pill no">ممنوع</span></td></tr>
+      <tr><td>بيع قوة أو أسلحة أقوى</td><td>فوز بالفلوس</td><td><span class="pill no">ممنوع</span></td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted"><b>الدفع:</b> Google Play و App Store، وجنبهم Fawry و Vodafone Cash و InstaPay عن طريق بوابة دفع محلية للي معاهوش كارت. خد بالك إن المتاجر بتاخد عمولة ١٥–٣٠٪.</p>
+</section>
+
+<section>
+  <h2>النسخة التجريبية (MVP)</h2>
+  <div class="two">
+    <div class="box in">
+      <h3>جوه النسخة الأولى</h3>
+      <ul><li>تسجيل دخول برقم الموبايل أو جوجل</li><li>٥–٨ أنواع سرقة، وطاقة بتتملى مع الوقت</li><li>تدريب ٣ مهارات</li><li>عصابة فيها شات وخزنة</li><li>هجوم بين اللاعبين وسجل للأحداث</li><li>ترتيب الجولة وجوايزها</li><li>متجر بسيط فيه Battle Pass وأشكال</li><li>حماية أساسية من الحسابات المتعددة</li></ul>
+    </div>
+    <div class="box out">
+      <h3>مؤجل لبعدين</h3>
+      <ul><li>خريطة تفاعلية للمدينة</li><li>نقابات وعقود</li><li>سفر بين المدن</li><li>بورصة أو سوق بين اللاعبين</li><li>لغات تانية غير العربي</li><li>نسخة للكمبيوتر</li></ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>تكلفة تقريبية للنسخة التجريبية</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>البند</th><th>المدة</th><th>التكلفة التقريبية (دولار)</th></tr></thead>
+    <tbody>
+      <tr><td>مطور Backend ومنطق اللعبة</td><td class="n">٣ شهور</td><td class="n">٣٬٠٠٠ – ٦٬٠٠٠</td></tr>
+      <tr><td>مطور موبايل (Flutter مثلًا)</td><td class="n">٣ شهور</td><td class="n">٣٬٠٠٠ – ٦٬٠٠٠</td></tr>
+      <tr><td>مصمم UI ورسومات ثنائية الأبعاد (جزئي)</td><td class="n">٣ شهور</td><td class="n">١٬٨٠٠ – ٣٬٦٠٠</td></tr>
+      <tr><td>سيرفرات وخدمات</td><td class="n">٤ شهور</td><td class="n">٢٠٠ – ٦٠٠</td></tr>
+      <tr><td>حسابات المتاجر (جوجل مرة واحدة، أبل سنوي)</td><td class="n">—</td><td class="n">١٢٤</td></tr>
+      <tr><td>اختبار تسويق (إعلانات وصفحة هبوط)</td><td class="n">شهر</td><td class="n">١٬٠٠٠ – ٣٬٠٠٠</td></tr>
+    </tbody>
+    <tfoot><tr><td>الإجمالي التقريبي</td><td></td><td class="n">٩٬٠٠٠ – ١٩٬٠٠٠</td></tr></tfoot>
+  </table></div>
+  <p class="note">دي أرقام تقريبية لفريق فريلانس أو فريق محلي صغير، ولازم تتأكد بعروض أسعار حقيقية. تصميم اللعبة وتوازنها وإدارة المجتمع محسوبين على إنكم هتعملوهم بنفسكم. لو هتجيبوا حد ليهم، زوّد على الرقم.</p>
+</section>
+
+<section>
+  <h2>محطات القرار</h2>
+  <p>كل محطة ليها رقم لازم يتحقق قبل ما نصرف على اللي بعدها.</p>
+  <div class="gates">
+    <div class="gate"><span class="when">الأسبوع ١–٢ · اختبار الاهتمام</span><h3>صفحة هبوط عربي، وجروب ديسكورد أو تليجرام، وإعلانات صغيرة</h3><span class="pass num">نعدّي لو: ٥٠٠–١٬٠٠٠ مسجل مهتم</span></div>
+    <div class="gate"><span class="when">الأسبوع ٣–١٤ · بناء النسخة التجريبية</span><h3>حلقة اللعب الأساسية بس، مع تجربة داخلية كل أسبوعين</h3><span class="pass">نعدّي لو: ٢٠ لاعب من الجروب لعبوا جولة داخلية كاملة</span></div>
+    <div class="gate"><span class="when">الأسبوع ١٥–١٩ · جولة تجريبية مفتوحة</span><h3>جولة كاملة مع ٢٠٠–٥٠٠ لاعب</h3><span class="pass num">نعدّي لو: D1 ≥ ٣٥٪ · D7 ≥ ١٥٪ · ٢–٥٪ من اللاعبين دفعوا</span></div>
+    <div class="gate"><span class="when">الأسبوع ٢٠ · القرار</span><h3>نكبّر، أو نغيّر الاتجاه، أو نوقف</h3><span class="pass">الأرقام كويسة: نكبّر ونصرف على التسويق · الاحتفاظ بيهم كويس والدفع ضعيف: نصلّح المتجر · الاحتفاظ بيهم ضعيف: نوقف أو نغيّر الحلقة</span></div>
+  </div>
+  <p class="note">أرقام D1 و D7 والدفع دي معايير بتتقال كتير في ألعاب الموبايل المجانية، وتقريبية. الهدف منها نحكم على نفسنا بأرقام، مش بالإحساس.</p>
+</section>
+
+<section>
+  <h2>المخاطر وإزاي نتعامل معاها</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>الخطر</th><th>الحل</th></tr></thead>
+    <tbody>
+      <tr><td>الغش والحسابات المتعددة والبوتات</td><td>تسجيل برقم موبايل، كشف الأجهزة المكررة، حدود للتحويل بين الحسابات، ومراجعة أي نشاط غريب</td></tr>
+      <tr><td>اللعبة تموت بعد أول جولة</td><td>جولات قصيرة، أحداث أسبوعية، وجوايز للعصابة كلها مش للفرد بس</td></tr>
+      <tr><td>التشغيل اليومي متعب ومكلف</td><td>أدوات إدارة بسيطة من الأول، وتقويم أحداث معمول قبل الجولة</td></tr>
+      <tr><td>موضوع الجريمة والتصنيف العمري</td><td>عنف رمزي من غير دم، بدون مخدرات صريحة، وتصنيف ١٦+ أو ١٨+</td></tr>
+      <tr><td>الشكوى إن الفلوس بتشتري الفوز</td><td>الالتزام بقاعدة الوقت والشكل بس، ونعلنها للاعبين بوضوح</td></tr>
+      <tr><td>التشابه مع لعبة موجودة</td><td>اسم وعالم وشخصيات ورسومات أصلية، والتشابه يبقى في نوع اللعبة بس</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="decide">
+  <h2>القرارات اللي محتاجينها منكم دلوقتي</h2>
+  <ol>
+    <li>اسم مبدئي للعبة وشكل العالم: مدينة عربية خيالية ولا مدن حقيقية؟</li>
+    <li>هنبني بفريق داخلي ولا فريلانس؟ وده بيحدد التكلفة الحقيقية.</li>
+    <li>ميزانية اختبار الاهتمام (الأسبوعين الأولانيين): من ٥٠٠ لـ١٬٠٠٠ دولار تكفي.</li>
+    <li>مين هيمسك إدارة المجتمع والجروب من أول يوم؟</li>
+  </ol>
+</section>
+
+</div>
