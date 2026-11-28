@@ -1,6 +1,6 @@
 // The Capo, phase 1. The screens only show what the server says; nothing here changes money or energy.
 // window.CAPO_API lets a local test swap in a fake server.
-import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag } from "./ui.js";
+import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag, EFFECTS, nameTag } from "./ui.js";
 
 const api = window.CAPO_API || (await import("./api.js")).api;
 const root = document.getElementById("app");
@@ -184,7 +184,7 @@ function hud() {
   const bar = (label, value, max, color) => `<div><span>${label}</span><div class="bar"><i style="width:${(value / max) * 100}%;--c:${color}"></i></div><b class="num">${value}/${max}</b></div>`;
   const stat = (label, value) => `<div><dt>${label}</dt><dd class="num">${value}</dd></div>`;
   return `<header class="d-hud">
-    <div class="d-me"><img class="avatar" src="${face(me.class, me.female)}" alt=""><span><b>${esc(me.name)}</b><small>مستوى ${state.level} · ${me.class}</small></span></div>
+    <div class="d-me"><img class="avatar" src="${face(me.class, me.female)}" alt=""><button class="me-name" data-go="players" title="غيّر تأثير اسمك"><b>${nameTag(me.name, me.name_effect)}</b><small>مستوى ${state.level} · ${me.class}</small></button></div>
     <div class="d-bars">${bar("الطاقة", state.energy, state.max_energy, "var(--lamp)")}${bar("الشبع", state.fullness, 100, "var(--green)")}${bar("الصحة", state.health, 100, "var(--blue)")}</div>
     <dl class="d-stats">${stat("الفلوس", fmt(state.cash) + "$")}${stat("الاحترام", fmt(state.respect))}${stat("دراع", state.skill_arm)}${stat("عقل", state.skill_brain)}${stat("كاريزما", state.skill_charisma)}${stat("الكوبونات", state.coupons + "/" + state.max_coupons)}</dl>
   </header>`;
@@ -343,7 +343,7 @@ function menuScreen(venue) {
 }
 
 function rankRow(r, i) {
-  return `<div class="rank-row${r.name === me.name ? " me" : ""}"><b class="rk num">${["🥇", "🥈", "🥉"][i] || i + 1}</b><img class="avatar small" src="${face(r.class, r.female)}" alt=""><div class="who"><b>${flag(r.country)} ${esc(r.name)}</b><small>${esc(r.class)} · مستوى ${r.level}</small></div><b class="num">${fmt(r.respect)} <small>احترام</small></b></div>`;
+  return `<div class="rank-row${r.name === me.name ? " me" : ""}"><b class="rk num">${["🥇", "🥈", "🥉"][i] || i + 1}</b><img class="avatar small" src="${face(r.class, r.female)}" alt=""><div class="who"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} · مستوى ${r.level}</small></div><b class="num">${fmt(r.respect)} <small>احترام</small></b></div>`;
 }
 
 function rankScreen() {
@@ -351,14 +351,22 @@ function rankScreen() {
     `<div class="list one">${ranks.map(rankRow).join("") || '<p class="dim">لسه مفيش لاعيبة.</p>'}</div><button class="mini" data-go="rank">حدّث الترتيب</button>`);
 }
 
+// pick how your name looks to everyone. Free while testing, a store item later
+function effectPicker() {
+  const choice = (key, label) => `<button class="fx-choice${(me.name_effect || "") === key ? " on" : ""}" data-effect="${key}" aria-pressed="${(me.name_effect || "") === key}">${nameTag(me.name, key)}<small>${label}</small></button>`;
+  return `<div class="d-panel"><h4>تأثير اسمك <small>ببلاش في فترة التجربة، ومبيزوّدش قوة</small></h4>
+    <div class="fx-grid">${choice("", "من غير")}${Object.entries(EFFECTS).map(([k, v]) => choice(k, v)).join("")}</div></div>`;
+}
+
 // everyone in the round: online players first, then by respect
 function playersScreen() {
   const list = [...ranks].sort((a, b) => b.online - a.online || b.respect - a.respect);
   const online = list.filter((r) => r.online).length;
   return `<section class="players"><div class="g-head"><div class="q-sign">${icon("users")}</div><div><span class="title">الجولة الأولى</span><h2>اللاعيبة</h2><div class="sub"><i class="dot on"></i> متصلين دلوقتي: <b class="num">${online}</b> من <b class="num">${list.length}</b></div></div></div>
+    ${effectPicker()}
     <div class="p-grid">${list.map((r) => `<div class="p-card${r.name === me.name ? " me" : ""}">
       <span class="p-face"><img class="avatar" src="${face(r.class, r.female)}" alt=""><i class="dot${r.online ? " on" : ""}" title="${r.online ? "متصل" : "مش متصل"}"></i></span>
-      <span class="p-info"><b>${flag(r.country)} ${esc(r.name)}</b><small>${esc(r.class)} - ${r.level}</small><small>الاحترام: <span class="num">${fmt(r.respect)}</span></small></span></div>`).join("")}</div>
+      <span class="p-info"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} - ${r.level}</small><small>الاحترام: <span class="num">${fmt(r.respect)}</span></small></span></div>`).join("")}</div>
     <button class="mini" data-go="players">حدّث</button></section>`;
 }
 
@@ -397,6 +405,13 @@ function wire() {
   on("[data-pick]", (d) => { chosen = Number(d.pick); listOpen = false; last = null; remember(); render(); });
   const all = document.getElementById("use-all");
   if (all) all.onchange = () => { useAll = all.checked; remember(); render(); };
+  on("[data-effect]", (d) => act(async () => {
+    const effect = d.effect || null;
+    await api.setNameEffect(effect);
+    me.name_effect = effect;
+    ranks = await api.leaderboard();
+    sfx("join");
+  }));
   on("[data-rob]", (d) => rob(Number(d.rob), useAll));
   on("[data-order]", (d) => orderItem(Number(d.order)));
   on("[data-bail]", () => act(async () => { state = await api.bail(); last = null; sfx("cash"); toast("خرجت من الحجز"); }));

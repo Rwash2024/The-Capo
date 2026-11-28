@@ -35,5 +35,6 @@ export const api = {
   rob: (id) => take(db.rpc("rob", { p_operation: id })),
   order: (id) => take(db.rpc("order_item", { p_item: id })),
   bail: () => take(db.rpc("pay_bail")),
+  setNameEffect: (effect) => take(db.rpc("set_name_effect", { p_effect: effect })),
   leaderboard: () => take(db.rpc("leaderboard")),
 };

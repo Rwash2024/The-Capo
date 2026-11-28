@@ -13,6 +13,10 @@ export const COUNTRIES = { EG: "مصر", SA: "السعودية", AE: "الإما
   DJ: "جيبوتي", KM: "جزر القمر", TR: "تركيا", DE: "ألمانيا", FR: "فرنسا", IT: "إيطاليا", GB: "بريطانيا", US: "أمريكا", CA: "كندا" };
 export const flag = (code) => (COUNTRIES[code] ? `<span class="fi fi-${code.toLowerCase()}" role="img" aria-label="${COUNTRIES[code]}" title="${COUNTRIES[code]}"></span>` : "");
 
+/* animated names: looks only, drawn with CSS so Arabic letters stay joined */
+export const EFFECTS = { gold: "دهب المعلّم", neon: "نيون الحارة", lantern: "فانوس", spark: "شرارة الورشة", siren: "سارينة", cash: "رزمة" };
+export const nameTag = (name, effect) => `<span class="nm${EFFECTS[effect] ? " fx-" + effect : ""}">${esc(name)}</span>`;
+
 /* icons come from Lucide (ISC); if it fails to load the page simply has no icons */
 export const icon = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
 export const drawIcons = () => window.lucide?.createIcons();
