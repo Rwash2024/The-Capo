@@ -1,0 +1,142 @@
+// Four places: the alley's missions, projects, the warehouse and the bank.
+// Like main.js, the screens only show what the server says; every change is a server call.
+import { esc, fmt, icon, toast, sfx } from "./ui.js";
+
+// g: what main.js lends us (api, state(), setState, act, ask, page, count, day(), render)
+export function createPlaces(g) {
+  let projects = [], mine = [], goods = [], market = [], plans = [], missions = [], progress = [];
+  const typed = { deposit: "", withdraw: "", invest: "", qty: {} };
+  const S = () => g.state();
+  const money = (n) => `<b class="num">${fmt(n)}$</b>`;
+
+  async function refresh() {
+    [mine, market, progress] = await Promise.all([g.api.myProjects().catch(() => mine), g.api.market().catch(() => market), g.api.myHara().catch(() => progress)]);
+  }
+  async function load() {
+    [projects, goods, plans, missions] = await Promise.all([g.api.projects(), g.api.goods(), g.api.bankPlans(), g.api.haraMissions()].map((p) => p.catch(() => [])));
+    await refresh();
+  }
+
+  /* ---------- the alley's missions ---------- */
+  const reward = (m) => [m.reward_cash && fmt(m.reward_cash) + "$", m.reward_coupons && g.count(m.reward_coupons, "كوبون", "كوبونات")].filter(Boolean).join(" · ");
+  const GO = { rob: "rob", weapon: "workshop", armor: "workshop", gearcount: "workshop", train: "gym", project: "projects", bank: "bank", trade: "store" };
+  function haraRow(p) {
+    const m = missions.find((x) => x.id === p.id);
+    if (!m) return "";
+    const done = p.have >= m.need;
+    return `<div class="task${p.claimed ? " claimed" : ""}"><div class="lv-row"><span>${esc(m.title)}</span><div class="bar"><i style="width:${Math.min(100, (p.have / m.need) * 100)}%;--c:${done ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${fmt(p.have)}/${fmt(m.need)}</b></div>
+      <div class="task-foot"><small class="dim">الجايزة: ${reward(m)}</small>${p.claimed ? `<small class="dim">${icon("check")} استلمت</small>`
+        : done ? `<button class="mini claim" data-hara="${m.id}">استلم</button>`
+        : `<button class="mini" data-go="${GO[m.kind]}"${m.kind === "rob" ? ` data-mission-op="${m.target}"` : ""}>روح</button>`}</div></div>`;
+  }
+  function haraScreen() {
+    const open = progress.filter((p) => p.id < 200), big = progress.filter((p) => p.id >= 200);
+    const levels = [...new Set(open.map((p) => missions.find((m) => m.id === p.id)?.level))].filter(Boolean).sort((a, b) => b - a);
+    const box = (title, rows) => `<div class="d-panel daily"><h4>${title}</h4>${rows.map(haraRow).join("")}</div>`;
+    const doneCount = progress.filter((p) => p.claimed).length;
+    return g.page("scene-mentor", "map", "شغل على الجنب بجوايز", "مهمات الحارة", `خلّصت <b class="num">${doneCount}</b> من <b class="num">${progress.length}</b> مهمة مفتوحة`,
+      `<p class="dim">كل مستوى بيفتح 3 مهمات (لحد مستوى 10). اللي عملته قبل ما المهمة تتفتح محسوب.</p>
+       ${box("تحديات كبيرة <small>على مدار الجولة كلها</small>", big)}
+       ${levels.map((l) => box(`مهمات مستوى ${l}`, open.filter((p) => missions.find((m) => m.id === p.id)?.level === l))).join("")}`);
+  }
+
+  /* ---------- projects ---------- */
+  const owned = (id) => mine.find((x) => x.project_id === id)?.qty || 0;
+  const priceNow = (p) => Math.round(p.price * 1.15 ** owned(p.id));
+  const daily = () => projects.reduce((a, p) => a + p.income * owned(p.id), 0);
+  const waiting = () => daily() * Math.max(0, Math.min(4, g.day() - (S().income_day || g.day())));
+  function projectsScreen() {
+    const due = waiting();
+    const card = (p) => {
+      const n = owned(p.id), locked = S().level < p.min_level, cost = priceNow(p);
+      const action = locked ? `<span class="chance locked">${icon("lock")} مستوى ${p.min_level}</span>`
+        : n >= 10 ? '<span class="gear-on">وصلت للآخر</span>'
+        : `<button class="mini buy" data-project="${p.id}" ${S().cash < cost ? "disabled" : ""}>اشتري · ${fmt(cost)}$</button>`;
+      return `<div class="gear${n ? " on" : ""}${locked ? " locked" : ""}"><div class="gear-ic">${icon("store")}</div>
+        <div class="gear-txt"><b>${esc(p.name)}${n ? ` <span class="num">×${n}</span>` : ""}</b><small>${esc(p.note)}</small><span class="num gear-pow">+${fmt(p.income)}$ كل يوم لعبة${n ? ` · بيجيبلك ${fmt(p.income * n)}$` : ""}</span></div>
+        <div class="gear-act">${action}</div></div>`;
+    };
+    return g.page("scene-projects", "store", "فلوس بتيجي وانت قاعد", "المشاريع", `دخلك كل يوم لعبة: ${money(daily())}`,
+      `<button class="refill" data-collect ${due ? "" : "disabled"}>${icon("hand-coins")}<span><b>لمّ الإيراد</b><small>${due ? `${fmt(due)}$ مستنياك` : daily() ? "مفيش إيراد لسه. استنى يوم اللعبة الجاي." : "اشتري أول مشروع."}</small></span></button>
+       <p class="dim">الإيراد بيتجمع كل يوم لعبة (6 ساعات) لحد 4 أيام بس، فعدّي لمّه. كل وحدة جديدة أغلى 15%، وأقصى حاجة 10 من كل نوع. والفلوس اللي بتحطها هنا بتزوّد <b>احترامك</b>.</p>
+       <div class="gear-list">${projects.map(card).join("")}</div>`);
+  }
+
+  /* ---------- warehouse ---------- */
+  function storeScreen() {
+    const room = market[0]?.room ?? 0, size = 100 + 50 * (S().level - 1), ship = market.find((m) => m.ship);
+    const card = (m) => {
+      const good = goods.find((x) => x.id === m.good_id);
+      if (!good) return "";
+      const max = Math.max(0, Math.min(room, Math.floor(S().cash / m.price)));
+      const gain = m.sell * m.qty - m.paid;
+      const level = m.price < good.base_price * 0.95 ? '<span style="color:var(--green)">رخيصة</span>' : m.price > good.base_price * 1.15 ? '<span style="color:var(--blood)">غالية</span>' : "سعر عادي";
+      return `<div class="gear stock${m.ship ? " on" : ""}"><div class="gear-ic">${icon(m.ship ? "ship" : "package")}</div>
+        <div class="gear-txt"><b>${esc(good.name)}</b><span class="num gear-pow">الشرا ${fmt(m.price)}$ · البيع ${fmt(m.sell)}$</span><small>${level}${m.qty ? ` · معاك ${fmt(m.qty)}${m.can_sell ? ` · ${gain >= 0 ? "مكسب" : "خسارة"} ${fmt(Math.abs(gain))}$` : " · البيع من بكرة"}` : ""}</small></div>
+        <div class="gear-act trade">
+          <input type="number" inputmode="numeric" min="1" max="${max}" placeholder="${max}" value="${esc(typed.qty[m.good_id] ?? "")}" data-qty="${m.good_id}" aria-label="كمية ${esc(good.name)}">
+          <button class="mini buy" data-buy-good="${m.good_id}" ${max ? "" : "disabled"}>اشتري</button>
+          <button class="mini claim" data-sell-good="${m.good_id}" ${m.can_sell ? "" : "disabled"}>بيع الكل</button></div></div>`;
+    };
+    return g.page("district-black", "package", "تحت الأرض في السوق السودا", "المخزن", `فاضي <b class="num">${fmt(room)}</b> من <b class="num">${fmt(size)}</b> مكان`,
+      `${ship ? `<div class="hint">${icon("ship")} <b>مركب في الميناء</b> بيشتري ${esc(goods.find((x) => x.id === ship.good_id)?.name || "")} بسعر عالي، النهارده بس.</div>` : ""}
+       <p class="dim">اشتري لما السعر يبقى رخيص وبيع لما يغلى. السعر بيتغير كل يوم لعبة، ومينفعش تبيع في نفس اليوم اللي اشتريت فيه. سيب خانة الكمية فاضية علشان تشتري أقصى حاجة. والمخزن بيكبر مع كل مستوى.</p>
+       <div class="gear-list">${market.map(card).join("")}</div>`);
+  }
+
+  /* ---------- bank ---------- */
+  function bankScreen() {
+    const s = S(), running = plans.find((p) => p.id === s.invest_plan), top = 200000 * s.level, ready = running && g.day() >= s.invest_due;
+    const field = (key, label, max) => `<label class="field">${label}<input type="number" inputmode="numeric" min="1" max="${max}" value="${esc(typed[key])}" data-money="${key}" placeholder="المبلغ"></label>`;
+    const invest = running
+      ? `<p>${esc(running.name)}: حطيت ${money(s.invest_amount)}، وهترجعلك ${money(Math.round(s.invest_amount * (1 + Number(running.rate))))} ${ready ? "دلوقتي" : `يوم <b class="num">${s.invest_due}</b> (النهارده يوم ${g.day()})`}.</p>
+         <button class="big" data-take ${ready ? "" : "disabled"}>${ready ? "استلم فلوسك" : "لسه مخلصش"}</button>`
+      : `${field("invest", `المبلغ من الفلوس اللي في إيدك (1,000$ لـ ${fmt(top)}$)`, top)}
+         <div class="list">${plans.map((p) => `<button class="op" data-invest="${p.id}"><div><b>${esc(p.name)}</b><small>${p.days} أيام لعبة · مكسب ${Math.round(p.rate * 100)}%</small></div><span class="go">استثمر</span></button>`).join("")}</div>`;
+    return g.page("scene-bank", "landmark", "فلوسك في أمان", "البنك", `في البنك: ${money(s.bank || 0)} · في إيدك: ${money(s.cash)}`,
+      `<div class="d-panel"><h4>إيداع <small>عمولة 5%</small></h4>${field("deposit", "حط في البنك", s.cash)}
+         <div class="row"><button class="big" data-deposit>إيداع</button><button class="mini" data-fill-money="deposit">الكل</button></div></div>
+       <div class="d-panel"><h4>سحب <small>من غير عمولة</small></h4>${field("withdraw", "اسحب من البنك", s.bank || 0)}
+         <div class="row"><button class="big alt" data-withdraw>سحب</button><button class="mini" data-fill-money="withdraw">الكل</button></div></div>
+       <div class="d-panel"><h4>استثمار <small>استثمار واحد في المرة، والفلوس بتتقفل لحد ما يخلص</small></h4>${invest}</div>`);
+  }
+
+  /* ---------- clicks ---------- */
+  const run = (fn) => g.act(fn);
+  async function move(sign) {
+    const key = sign > 0 ? "deposit" : "withdraw", n = Math.floor(Number(typed[key]));
+    if (!(n > 0)) return toast("اكتب المبلغ.", false);
+    await run(async () => { g.setState(await g.api.bankMove(sign * n)); typed[key] = ""; sfx("cash"); toast(sign > 0 ? "اتحطوا في البنك" : "سحبت فلوسك"); });
+  }
+  function wire(root) {
+    const on = (sel, fn) => root.querySelectorAll(sel).forEach((el) => (el.onclick = () => fn(el.dataset)));
+    root.querySelectorAll("[data-money]").forEach((el) => (el.oninput = () => (typed[el.dataset.money] = el.value)));
+    root.querySelectorAll("[data-qty]").forEach((el) => (el.oninput = () => (typed.qty[el.dataset.qty] = el.value)));
+    on("[data-hara]", (d) => run(async () => { const r = await g.api.claimHara(Number(d.hara)); g.setState(r.state); sfx("cash"); toast("الجايزة وصلت: " + reward({ reward_cash: r.cash, reward_coupons: r.coupons })); }));
+    on("[data-project]", async (d) => {
+      const p = projects.find((x) => x.id === Number(d.project));
+      if (await g.ask(`تشتري ${esc(p.name)}؟`, `<p>بـ ${money(priceNow(p))}، وهيجيبلك ${money(p.income)} كل يوم لعبة.</p>`, "اشتري", "لأ"))
+        run(async () => { g.setState(await g.api.buyProject(p.id)); sfx("cash"); toast(`${p.name} بقى بتاعك`); });
+    });
+    on("[data-collect]", () => run(async () => { const r = await g.api.collectProjects(); g.setState(r.state); sfx("cash"); toast(`لمّيت ${fmt(r.amount)}$`); }));
+    on("[data-buy-good]", (d) => {
+      const m = market.find((x) => x.good_id === Number(d.buyGood));
+      const max = Math.min(m.room, Math.floor(S().cash / m.price)), n = Math.floor(Number(typed.qty[m.good_id] || max));
+      if (!(n > 0)) return toast("اكتب الكمية.", false);
+      run(async () => { g.setState(await g.api.buyGoods(m.good_id, n)); typed.qty[m.good_id] = ""; sfx("join"); toast(`اشتريت ${fmt(n)}`); });
+    });
+    on("[data-sell-good]", (d) => run(async () => { const r = await g.api.sellGoods(Number(d.sellGood)); g.setState(r.state); sfx("cash"); toast(`بعت بـ ${fmt(r.amount)}$ (${r.profit >= 0 ? "مكسب" : "خسارة"} ${fmt(Math.abs(r.profit))}$)`, r.profit >= 0); }));
+    on("[data-deposit]", () => move(1));
+    on("[data-withdraw]", () => move(-1));
+    on("[data-fill-money]", (d) => { typed[d.fillMoney] = String(d.fillMoney === "deposit" ? S().cash : S().bank || 0); g.render(); });
+    on("[data-invest]", async (d) => {
+      const p = plans.find((x) => x.id === Number(d.invest)), n = Math.floor(Number(typed.invest));
+      if (!(n >= 1000)) return toast("اكتب المبلغ (1,000$ على الأقل).", false);
+      if (await g.ask(esc(p.name), `<p>هتقفل ${money(n)} لمدة ${p.days} أيام لعبة، وترجعلك ${money(Math.round(n * (1 + Number(p.rate))))}.</p>`, "استثمر", "لأ"))
+        run(async () => { g.setState(await g.api.invest(p.id, n)); typed.invest = ""; sfx("cash"); toast("الاستثمار بدأ"); });
+    });
+    on("[data-take]", () => run(async () => { const r = await g.api.collectInvestment(); g.setState(r.state); sfx("cash"); toast(`رجعلك ${fmt(r.amount)}$`); }));
+  }
+
+  return { load, refresh, wire, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, bank: bankScreen } };
+}
