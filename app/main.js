@@ -1,6 +1,6 @@
 // The Capo, phase 1. The screens only show what the server says; nothing here changes money or energy.
 // window.CAPO_API lets a local test swap in a fake server.
-import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag, EFFECTS, nameTag } from "./ui.js";
+import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag, EFFECTS, nameTag, FACES } from "./ui.js";
 
 import { createPlaces } from "./places.js";
 
@@ -15,7 +15,7 @@ const TILES = [
   ["food", "scene-elders", "20% 60%", "المطعم"], ["rank", "district-towers", "50% 45%", "الترتيب"], ["players", "district-port", "50% 60%", "اللاعيبة"],
   ["gym", "scene-gym", "50% 40%", "التدريب"], ["", "scene-clinic", "50% 45%", "العيادة"], ["", "scene-arena", "50% 55%", "الحلبة"],
   ["workshop", "scene-workshop", "65% 60%", "الورشة"], ["projects", "scene-projects", "50% 60%", "المشاريع"], ["bank", "scene-bank", "55% 70%", "البنك"],
-  ["store", "district-black", "50% 55%", "المخزن"], ["hara", "scene-mentor", "50% 45%", "مهمات الحارة"], ["", "scene-city", "45% 45%", "المدينة"], ["", "scene-gang", "50% 55%", "الشلّة"],
+  ["store", "district-black", "50% 55%", "المخزن"], ["hara", "scene-mentor", "50% 45%", "مهمات الحارة"], ["badges", "scene-elders", "70% 50%", "إنجازاتي"], ["", "scene-city", "45% 45%", "المدينة"], ["", "scene-gang", "50% 55%", "الشلّة"],
 ];
 
 let me = null, state = null, round = null, ops = [], menu = [], ranks = [];
@@ -47,15 +47,20 @@ const ev = () => events.find((e) => e.kind === today().event) || { kind: "normal
 const catchOp = () => allOps.find((o) => o.id === today().special_op);
 // the special robberies show only on their day
 const refreshOps = () => (ops = allOps.filter((o) => !o.special || o.id === today().special_op));
-const priceOf = (m) => Math.round(m.price * ev().price_mult);
+const priceOf = (m) => Math.round(m.price * ev().price_mult * perk().price_mult);
 // when the current game day ends (it starts every 6 hours from the round's start)
 const dayEnds = () => (round ? new Date(new Date(round.starts_at).getTime() + roundDay() * GAME_DAY).toISOString() : null);
 
 // same formulas as the server, used only to label buttons
+// each character's edge (class_perks on the server), mirrored here only to label buttons
+let perks = [];
+const NO_PERK = { difficulty: "", note: "", chance_mult: 1, gear_mult: 1, income_mult: 1, sell_mult: 1, bail_mult: 1, price_mult: 1 };
+const perkOf = (cls) => perks.find((p) => p.class === cls) || NO_PERK;
+const perk = () => perkOf(me?.class);
 // robbery power = arm + brain + the weapon in use
-const robPower = () => state.skill_arm + state.skill_brain + gearPower(state.weapon_id);
-const chanceOf = (o) => Math.max(5, Math.min(100, Math.round((robPower() / o.power) * 100 * ev().chance_mult)));
-const bailCost = () => Math.max(100, Math.ceil(left(state.jail_until) / 60) * 150);
+const robPower = () => state.skill_arm + state.skill_brain + Math.round(gearPower(state.weapon_id) * perk().gear_mult);
+const chanceOf = (o) => Math.max(5, Math.min(100, Math.round((robPower() / o.power) * 100 * ev().chance_mult * perk().chance_mult)));
+const bailCost = () => Math.ceil(Math.max(100, Math.ceil(left(state.jail_until) / 60) * 150) * perk().bail_mult);
 const chanceColor = (c) => (c >= 70 ? "var(--green)" : c >= 40 ? "var(--lamp)" : "var(--blood)");
 // a game day is 6 real hours, so a 21-day round has 84 game days
 const GAME_DAY = 6 * 36e5;
@@ -165,6 +170,7 @@ async function boot() {
     const session = await api.session();
     if (!session) { me = null; return render(); }
     me = (await api.profile(session.user.id)) || { id: session.user.id, isNew: true };
+    perks = await api.classPerks().catch(() => []);
     if (!me.isNew) {
       [state, allOps, menu, ranks, levels, missions, events, dailyTasks, gear, owned] = await Promise.all([api.state(), api.operations(), api.menu(), api.leaderboard(), api.levels(), api.missions(), api.events(), api.dailyTasks(), api.gear(), api.myGear()]);
       exercises = await api.exercises().catch(() => []);
@@ -186,7 +192,7 @@ function go(to) {
   screen = to;
   last = null;
   scrollTo(0, 0);
-  if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); }).then(showScreen);
+  if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); await places.loadMedals(); }).then(showScreen);
   else { render(); showScreen(); }
 }
 // on a phone the numbers fill the first screenful, so jump to the place that was opened
@@ -263,6 +269,7 @@ function createScreen() {
     <h2>اسمك في البلد</h2>
     <img class="logo" src="${face(picked.cls, picked.female)}" alt="">
     <div class="g-tabs center">${CLASSES.map((c) => `<button data-cls="${c}" class="${picked.cls === c ? "on" : ""}">${c}</button>`).join("")}</div>
+    ${perkOf(picked.cls).note ? `<p class="perk-note"><b>${picked.cls} · ${perkOf(picked.cls).difficulty}</b><br>${perkOf(picked.cls).note}</p>` : ""}
     <div class="g-tabs center"><button data-sex="m" class="${picked.female ? "" : "on"}">صورة راجل</button><button data-sex="f" class="${picked.female ? "on" : ""}">صورة ست</button></div>
     <form id="new"><input id="name" minlength="3" maxlength="16" required placeholder="مثلًا: ابن الحارة" value="${esc(picked.name)}" aria-label="الاسم">
       ${detailsFields()}
@@ -297,7 +304,7 @@ function hud() {
   const bar = (key, label, value, max, color) => `<div ${tap(key, label)}><span>${label}</span><div class="bar"><i style="width:${(value / max) * 100}%;--c:${color}"></i></div><b class="num">${value}/${max}</b></div>`;
   const stat = (key, label, value) => `<div ${tap(key, label)}><dt>${label}</dt><dd class="num">${value}</dd></div>`;
   return `<header class="d-hud">
-    <div class="d-me"><img class="avatar" src="${face(me.class, me.female)}" alt=""><div><button class="me-name" data-go="players" title="غيّر تأثير اسمك"><b>${nameTag(me.name, me.name_effect)}</b><small>مستوى ${state.level} · ${esc(levelName())} · ${me.class}</small></button><button class="mini explain-btn" data-explain="power">${icon("circle-help")} شرح أرقامك</button></div></div>
+    <div class="d-me"><img class="avatar" src="${face(me.class, me.female, me.avatar)}" alt=""><div><button class="me-name" data-go="players" title="غيّر صورتك وتأثير اسمك"><b>${nameTag(me.name, me.name_effect)}</b><small>مستوى ${state.level} · ${esc(levelName())} · ${me.class}</small></button><button class="mini explain-btn" data-explain="power">${icon("circle-help")} شرح أرقامك</button></div></div>
     <div class="d-bars"><div ${tap("energy", "الطاقة")}><span>الطاقة</span>${energyBar()}<b class="num">${state.energy}/${fmt(tank())}</b></div>${bar("fullness", "الشبع", state.fullness, 100, "var(--green)")}${bar("health", "الصحة", state.health, 100, "var(--blue)")}</div>
     <dl class="d-stats">${stat("cash", "الفلوس", fmt(state.cash) + "$")}${stat("respect", "الاحترام", fmt(state.respect))}${stat("arm", "دراع", state.skill_arm)}${stat("brain", "عقل", state.skill_brain)}${stat("charisma", "كاريزما", state.skill_charisma)}${stat("coupons", "الكوبونات", state.coupons > state.max_coupons ? fmt(state.coupons) : state.coupons + "/" + state.max_coupons)}</dl>
   </header>`;
@@ -306,6 +313,7 @@ function hud() {
 /* ---------- "explain my numbers": our own rules in our own words. Keep in step with the server ---------- */
 const EXPLAIN = [
   ["مهاراتك", [
+    ["class", "user", "شخصيتك", () => `<b>${me.class}</b>: ${perk().note}`],
     ["power", "biceps-flexed", "قوة سرقتك", () => `دراعك + عقلك + سلاحك = <b class="num">${robPower()}</b>. كل سرقة ليها قوة مطلوبة، وفرصتك = قوتك ÷ المطلوب (من 5% لـ 100%). علشان كده الرقم الأخضر جنب السرقة بيكبر كل ما تقوى.`],
     ["arm", "dumbbell", "الدراع", () => "العضلات والجرأة. نص قوة سرقتك، وبيزيد نقطة مع بعض السرقات الناجحة. وبعدين هيبقى أهم حاجة في الخناقة، وهيتمرّن في الجيم."],
     ["brain", "brain", "العقل", () => "التخطيط والهدوء. النص التاني من قوة سرقتك، وبيزيد نقطة مع بعض السرقات الناجحة. وهيتمرّن عند المعلّم لما التدريب يفتح."],
@@ -377,12 +385,12 @@ function heroesBox() {
     return `<div class="hero${h && h.name === me.name ? " me" : ""}">${icon(ic)}<small>${label}</small><b>${h ? esc(h.name) : "لسه محدش"}</b>${h ? `<span class="num">${val(h.value)}</span>` : ""}</div>`;
   }).join("");
   const y = heroes.some((h) => h.period === "yesterday");
-  return `<div class="heroes"><div class="news-mast small"><h4>أبطال النهارده <small>لحد دلوقتي · واللي يفضل الأول لآخر اليوم ياخد شارة 🏅</small></h4></div><div class="hero-row">${row("today")}</div>
+  return `<div class="heroes"><div class="news-mast small"><h4>أبطال النهارده <small>لحد دلوقتي · واللي يفضل الأول لآخر اليوم ياخد شارة ⭐</small></h4></div><div class="hero-row">${row("today")}</div>
     ${y ? `<div class="news-mast small"><h4>أبطال إمبارح <small>خدوا شارتهم</small></h4></div><div class="hero-row past">${row("yesterday")}</div>` : ""}</div>`;
 }
 
 const places = createPlaces({
-  api, state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
+  api, me: () => me, perk: () => perk(), state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
   page: (...a) => page(...a), count: (...a) => count(...a), day: () => roundDay(), render: () => render(),
 });
 
@@ -577,12 +585,19 @@ async function fillUp(id) {
 }
 
 function rankRow(r, i) {
-  return `<div class="rank-row${r.name === me.name ? " me" : ""}"><b class="rk num">${["🥇", "🥈", "🥉"][i] || i + 1}</b><img class="avatar small" src="${face(r.class, r.female)}" alt=""><div class="who"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} · مستوى ${r.level}</small></div><b class="num">${fmt(r.respect)} <small>احترام</small></b></div>`;
+  return `<div class="rank-row${r.name === me.name ? " me" : ""}"><b class="rk num">${["🥇", "🥈", "🥉"][i] || i + 1}</b><img class="avatar small" src="${face(r.class, r.female, r.avatar)}" alt=""><div class="who"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} · مستوى ${r.level}</small></div><b class="num">${fmt(r.respect)} <small>احترام</small></b></div>`;
 }
 
 function rankScreen() {
   return page("scene-elders", "trophy", `الجولة الأولى · يوم ${roundDay()} من ${roundDays()}`, "الترتيب", "مين الكبير في البلد النهارده",
     `<div class="list one">${ranks.map(rankRow).join("") || '<p class="dim">لسه مفيش لاعيبة.</p>'}</div><button class="mini" data-go="rank">حدّث الترتيب</button>`);
+}
+
+// pick your portrait: your character's own, or one of the extra ones
+function facePicker() {
+  const choice = (key, label) => `<button class="face-choice${(me.avatar || "") === key ? " on" : ""}" data-face="${key}" aria-pressed="${(me.avatar || "") === key}"><img src="${face(me.class, me.female, key)}" alt=""><small>${label}</small></button>`;
+  return `<div class="d-panel"><h4>صورتك <small>شكل بس، الكل بيشوفها</small></h4>
+    <div class="face-grid">${choice("", "صورة شخصيتي")}${Object.entries(FACES).map(([k, v]) => choice(k, v)).join("")}</div></div>`;
 }
 
 // pick how your name looks to everyone. Free while testing, a store item later
@@ -618,6 +633,8 @@ const GUIDE = [
       <p>وفي أيام فيها <b>"صيدة النهارده"</b>: سرقة خاصة بمكسب ×2 ليوم واحد بس. وآخر 8 أيام في الجولة كل سرقة بـ +50%.</p>`],
   ["list-checks", "المعلّم ومهام اليوم", () => `<p><b>المعلّم سيد</b> بيديك حكاية على أجزاء في أول 3 مستويات: كل جزء هدف وجايزة، و"روح نفّذ" بيوديك للمكان.</p>
       <p><b>مهام اليوم</b> 3 مهام بتتغير كل يوم لعبة. جوايزها بتتضاعف: ×1 في أول تلت الجولة، و×2 في التاني، و×3 في الأخير.</p>`],
+  ["users", "الشخصيات الأربعة", () => `<ul>${perks.map((p) => `<li><b>${p.class}</b> (${p.difficulty})${p.class === me.class ? " ← انت" : ""}: ${p.note}</li>`).join("")}</ul><p>والتاجر والمخلّص بيتمرّنوا كاريزما أسرع. الشخصية ثابتة طول الجولة.</p>`],
+  ["award", "الإنجازات والميداليات", () => `<p><b>الإنجازات</b> بتاخدها وانت بتلعب. و<b>الميداليات</b> بتتوزع لما الجولة تخلص: أول 3 بالاحترام، وأحسن واحد في كل شخصية وكل بلد، وملك السرقات، وأكبر خزنة. الاتنين شكل بس، مبيزوّدوش قوة. وشارة ⭐ من أبطال النهارده.</p>`],
   ["map", "مهمات الحارة", () => `<p>كل مستوى من 1 لـ 10 بيفتح 3 مهمات بجوايز، وفيه تحديات كبيرة على مدار الجولة. اللي عملته قبل كده محسوب.</p>`],
   ["store", "المشاريع", () => `<p>اشتري مشروع يجيبلك فلوس كل يوم لعبة، ولمّ الإيراد قبل ما يعدي 4 أيام. كل وحدة جديدة أغلى، والفلوس اللي بتحطها بتزوّد احترامك.</p>`],
   ["package", "المخزن والتجارة", () => `<p>اشتري بضاعة وهي رخيصة وبيعها وهي غالية. السعر بيتغير كل يوم لعبة، والبيع من اليوم اللي بعد الشرا. ولما <b>مركب</b> ييجي الميناء بيشتري صنف بسعر عالي. وممكن تخسر لو السعر نزل.</p>`],
@@ -681,7 +698,7 @@ async function train(id, times) {
 /* ---------- the master's workshop: weapons and armour for game money only ---------- */
 let gear = [], owned = [], gearTab = "weapon";
 const gearPower = (id) => gear.find((g) => g.id === id)?.power || 0;
-const armorCut = () => Math.min(40, Math.round(gearPower(state.armor_id) / 5)); // jail time cut in percent, as on the server
+const armorCut = () => Math.min(40, Math.round((gearPower(state.armor_id) * perk().gear_mult) / 5)); // jail time cut in percent, as on the server
 function workshopScreen() {
   const has = (id) => owned.some((o) => o.gear_id === id);
   const inUse = (g) => (g.kind === "weapon" ? state.weapon_id : state.armor_id) === g.id;
@@ -739,10 +756,11 @@ function playersScreen() {
   const list = [...ranks].sort((a, b) => b.online - a.online || b.respect - a.respect);
   const online = list.filter((r) => r.online).length;
   return `<section class="players"><div class="g-head"><div class="q-sign">${icon("users")}</div><div><span class="title">الجولة الأولى</span><h2>اللاعيبة</h2><div class="sub"><i class="dot on"></i> متصلين دلوقتي: <b class="num">${online}</b> من <b class="num">${list.length}</b></div></div></div>
+    ${facePicker()}
     ${effectPicker()}
     <div class="p-grid">${list.map((r) => `<div class="p-card${r.name === me.name ? " me" : ""}">
-      <span class="p-face"><img class="avatar" src="${face(r.class, r.female)}" alt=""><i class="dot${r.online ? " on" : ""}" title="${r.online ? "متصل" : "مش متصل"}"></i></span>
-      <span class="p-info"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} - ${r.level}${r.badges ? ` · <span class="badge-n" title="شارات أبطال النهارده">🏅 ${r.badges}</span>` : ""}</small><small>الاحترام: <span class="num">${fmt(r.respect)}</span></small></span></div>`).join("")}</div>
+      <span class="p-face"><img class="avatar" src="${face(r.class, r.female, r.avatar)}" alt=""><i class="dot${r.online ? " on" : ""}" title="${r.online ? "متصل" : "مش متصل"}"></i></span>
+      <span class="p-info"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} - ${r.level}${r.badges ? ` · <span class="badge-n" title="شارات أبطال النهارده">⭐ ${r.badges}</span>` : ""}${r.achievements ? ` · <span class="badge-n" title="إنجازات">🎖 ${r.achievements}</span>` : ""}${r.medals ? ` · <span class="badge-n" title="ميداليات الجولات">🏅 ${r.medals}</span>` : ""}</small><small>الاحترام: <span class="num">${fmt(r.respect)}</span></small></span></div>`).join("")}</div>
     <button class="mini" data-go="players">حدّث</button></section>`;
 }
 
@@ -755,7 +773,7 @@ function render() {
     const asleep = left(state.asleep_until);
     const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, workshop: workshopScreen, gym: gymScreen, ...places.screens, rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
     let body;
-    if (roundOver() && !["home", "rank", "players", "guide"].includes(screen)) body = page("scene-city", "flag", "الجولة خلصت", "استراحة", "الجولة الجاية قريب", '<p class="dim">الترتيب لسه مفتوح.</p>');
+    if (roundOver() && !["home", "rank", "players", "guide", "badges"].includes(screen)) body = places.roundEndScreen();
     else if (left(state.jail_until) && ["rob", "cafe", "food"].includes(screen)) body = jailScreen();
     else body = views[screen]();
     root.innerHTML = miniBar() + topBar() + hud() + tiles()
@@ -797,6 +815,13 @@ function wire() {
   on("[data-pick]", (d) => { chosen = Number(d.pick); listOpen = false; last = null; remember(); render(); });
   const all = document.getElementById("use-all");
   if (all) all.onchange = () => { useAll = all.checked; remember(); render(); };
+  on("[data-face]", (d) => act(async () => {
+    const avatar = d.face || null;
+    await api.setAvatar(avatar);
+    me.avatar = avatar;
+    ranks = await api.leaderboard();
+    sfx("join");
+  }));
   on("[data-effect]", (d) => act(async () => {
     const effect = d.effect || null;
     await api.setNameEffect(effect);

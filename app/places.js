@@ -4,17 +4,25 @@ import { esc, fmt, icon, toast, sfx } from "./ui.js";
 
 // g: what main.js lends us (api, state(), setState, act, ask, page, count, day(), render)
 export function createPlaces(g) {
-  let projects = [], mine = [], goods = [], market = [], plans = [], missions = [], progress = [];
+  let projects = [], mine = [], goods = [], market = [], plans = [], missions = [], progress = [], badges = [], got = [], medals = [];
   const typed = { deposit: "", withdraw: "", invest: "", qty: {} };
   const S = () => g.state();
   const money = (n) => `<b class="num">${fmt(n)}$</b>`;
 
   async function refresh() {
-    [mine, market, progress] = await Promise.all([g.api.myProjects().catch(() => mine), g.api.market().catch(() => market), g.api.myHara().catch(() => progress)]);
+    [mine, market, progress, got] = await Promise.all([g.api.myProjects().catch(() => mine), g.api.market().catch(() => market), g.api.myHara().catch(() => progress), g.api.myAchievements().catch(() => got)]);
+    // a new achievement is announced once, the moment the server gives it
+    const fresh = got.filter((x) => x.fresh).map((x) => badges.find((b) => b.id === x.id)).filter(Boolean);
+    if (fresh.length) {
+      sfx("intro");
+      toast(fresh.length > 3 ? `🎖 خدت ${g.count(fresh.length, "إنجاز", "إنجازات")} جديدة` : `🎖 إنجاز جديد: ${fresh.map((b) => b.name).join(" و")}`);
+      got = got.map((x) => ({ ...x, fresh: false }));
+    }
   }
+  async function loadMedals() { medals = await g.api.medals().catch(() => medals); }
   async function load() {
-    [projects, goods, plans, missions] = await Promise.all([g.api.projects(), g.api.goods(), g.api.bankPlans(), g.api.haraMissions()].map((p) => p.catch(() => [])));
-    await refresh();
+    [projects, goods, plans, missions, badges] = await Promise.all([g.api.projects(), g.api.goods(), g.api.bankPlans(), g.api.haraMissions(), g.api.achievements()].map((p) => p.catch(() => [])));
+    await Promise.all([refresh(), loadMedals()]);
   }
 
   /* ---------- the alley's missions ---------- */
@@ -44,7 +52,7 @@ export function createPlaces(g) {
   const owned = (id) => mine.find((x) => x.project_id === id)?.qty || 0;
   const priceNow = (p) => Math.round(p.price * 1.15 ** owned(p.id));
   const daily = () => projects.reduce((a, p) => a + p.income * owned(p.id), 0);
-  const waiting = () => daily() * Math.max(0, Math.min(4, g.day() - (S().income_day || g.day())));
+  const waiting = () => Math.round(daily() * Math.max(0, Math.min(4, g.day() - (S().income_day || g.day()))) * g.perk().income_mult);
   function projectsScreen() {
     const due = waiting();
     const card = (p) => {
@@ -101,6 +109,27 @@ export function createPlaces(g) {
        <div class="d-panel"><h4>استثمار <small>استثمار واحد في المرة، والفلوس بتتقفل لحد ما يخلص</small></h4>${invest}</div>`);
   }
 
+  /* ---------- achievements and medals: looks only ---------- */
+  const medalIcon = (m) => (m.kind === "overall" ? ["🥇", "🥈", "🥉"][m.rank - 1] : "🏅");
+  const medalRows = (list) => list.map((m) => `<div class="medal${m.name === g.me().name ? " me" : ""}"><span class="medal-ic">${medalIcon(m)}</span><div><b>${esc(m.title)}</b><small>${esc(m.name)} · جولة ${m.round_no}</small></div></div>`).join("");
+  function badgesScreen() {
+    const done = got.filter((x) => x.done).length, mineMedals = medals.filter((m) => m.name === g.me().name);
+    const card = (b) => {
+      const p = got.find((x) => x.id === b.id) || { have: 0, done: false };
+      return `<div class="ach${p.done ? " done" : ""}"><span class="ach-ic">${p.done ? "🎖" : icon("lock")}</span><b>${esc(b.name)}</b><small>${esc(b.note)}</small>
+        <div class="bar"><i style="width:${Math.min(100, (p.have / b.need) * 100)}%;--c:${p.done ? "var(--green)" : "var(--lamp)"}"></i></div><small class="num">${fmt(p.have)}/${fmt(b.need)}</small></div>`;
+    };
+    return g.page("scene-elders", "award", "اللي عملته بيفضل", "إنجازاتي", `خدت <b class="num">${done}</b> من <b class="num">${badges.length}</b> إنجاز`,
+      `<div class="d-panel"><h4>ميدالياتي <small>بتتوزع لما الجولة تخلص، وبتفضل معاك</small></h4>${mineMedals.length ? medalRows(mineMedals) : '<p class="dim">لسه. في آخر الجولة: أول 3 بالاحترام، وأحسن واحد في كل شخصية وكل بلد، وملك السرقات، وأكبر خزنة.</p>'}</div>
+       <div class="ach-grid">${badges.map(card).join("")}</div>`);
+  }
+  // shown instead of the closed places once the round is over
+  function roundEndScreen() {
+    const last = medals.length ? Math.max(...medals.map((m) => m.round_no)) : 0, list = medals.filter((m) => m.round_no === last);
+    return g.page("scene-city", "flag", "الجولة خلصت", "نتيجة الجولة", "استراحة لحد الجولة الجاية",
+      `<div class="d-panel"><h4>أبطال الجولة</h4>${list.length ? medalRows(list) : '<p class="dim">بنحسب النتيجة. حدّث الصفحة.</p>'}</div><p class="dim">الترتيب والإنجازات لسه مفتوحين.</p>`);
+  }
+
   /* ---------- clicks ---------- */
   const run = (fn) => g.act(fn);
   async function move(sign) {
@@ -138,5 +167,5 @@ export function createPlaces(g) {
     on("[data-take]", () => run(async () => { const r = await g.api.collectInvestment(); g.setState(r.state); sfx("cash"); toast(`رجعلك ${fmt(r.amount)}$`); }));
   }
 
-  return { load, refresh, wire, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, bank: bankScreen } };
+  return { load, refresh, loadMedals, wire, roundEndScreen, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, bank: bankScreen, badges: badgesScreen } };
 }

@@ -6,7 +6,9 @@ export const left = (iso) => Math.max(0, Math.ceil((new Date(iso || 0) - Date.no
 export const clock = (s) => (s >= 3600 ? Math.floor(s / 3600) + ":" + String(Math.floor((s % 3600) / 60)).padStart(2, "0") : String(Math.floor(s / 60)).padStart(2, "0")) + ":" + String(s % 60).padStart(2, "0");
 
 const CLASS_ART = { "الحرامي": "thief", "البلطجي": "bully", "التاجر": "merchant", "المخلّص": "fixer" };
-export const face = (cls, female) => `art/avatar-${CLASS_ART[cls] || "thief"}-${female ? "f" : "m"}.jpg`;
+// extra portraits a player can pick instead of the character's own
+export const FACES = { boss: "المعلّم", hood: "ابن الليل", hat: "أبو برنيطة", cap: "الكابتن" };
+export const face = (cls, female, avatar) => (FACES[avatar] ? `art/face-${avatar}.jpg` : `art/avatar-${CLASS_ART[cls] || "thief"}-${female ? "f" : "m"}.jpg`);
 
 /* countries a player can pick; flags are drawn by flag-icons (MIT) because Windows has no flag emoji */
 export const COUNTRIES = { EG: "مصر", SA: "السعودية", AE: "الإمارات", KW: "الكويت", QA: "قطر", BH: "البحرين", OM: "عُمان", JO: "الأردن", PS: "فلسطين", LB: "لبنان",
