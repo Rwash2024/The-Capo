@@ -159,6 +159,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 .mentor.ready{border-color:var(--green)}.mentor .big{min-height:44px;font-size:14px}
 .mentor .mini{align-self:flex-start}
 /* levels and locked districts */
+.lv-opens{margin:6px 0 0;font-size:12.5px}.lv-opens svg{width:13px;height:13px;vertical-align:-2px;color:var(--green)}.lv-opens b{color:var(--ink)}
 .lv-row{display:grid;grid-template-columns:88px 1fr auto;gap:8px;align-items:center;font-size:12.5px;margin:4px 0}.lv-row span{color:var(--dim)}
 .chance.locked{--c:var(--dim);display:inline-flex;align-items:center;gap:3px}.chance.locked svg{width:12px;height:12px}
 .pick-list button:disabled{opacity:.5;cursor:not-allowed}
