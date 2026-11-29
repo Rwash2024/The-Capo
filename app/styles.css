@@ -126,6 +126,30 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 .star{flex:none;width:44px;border-radius:10px;border:1px solid var(--rule);background:var(--night-2);color:var(--dim);font-size:20px}
 .star.on{color:var(--brass);border-color:var(--brass)}
 .d-clock{letter-spacing:.5px}
+/* "how to play" */
+.guide-toc{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.guide-toc a{padding:5px 10px;border-radius:999px;border:1px solid var(--rule);background:var(--night-2);color:var(--ink);font-size:12.5px;text-decoration:none}
+.guide-toc a:hover{border-color:var(--lamp)}
+.guide-sec{scroll-margin-top:70px}.guide-sec h4{display:flex;align-items:center;gap:8px;font-size:16px}.guide-sec h4 svg{width:18px;height:18px;color:var(--lamp)}
+.guide-sec p,.guide-sec li{font-size:14px;line-height:1.85}.guide-sec ol,.guide-sec ul{padding-inline-start:20px;margin:6px 0}.guide-sec li{margin:4px 0}
+.guide-sec a{color:var(--lamp)}
+.guide-btn{border-color:var(--lamp);color:var(--lamp)}
+.welcome{border-color:var(--lamp)}.welcome p{font-size:13px;color:var(--dim);margin:4px 0 10px}.welcome .row{display:flex;gap:8px;align-items:center}.welcome .big{flex:1;min-height:42px}
+/* today's tasks */
+.daily .task{padding:6px 0;border-top:1px solid var(--rule)}.daily .task:first-of-type{border-top:0}
+.daily .lv-row{grid-template-columns:minmax(0,1.5fr) 1fr auto}.daily .lv-row span{white-space:normal;color:var(--ink)}
+.daily .task.claimed{opacity:.55}.daily .claim{border-color:var(--green);color:var(--green)}
+.daily small svg{width:13px;height:13px;vertical-align:-2px}
+/* the day's news and today's catch */
+.day-row{display:grid;gap:10px;margin-bottom:12px}.day-row.two{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.day-news{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:12px;border:1px solid var(--rule);background:var(--night-2);text-align:start;color:var(--ink)}
+.day-news small{color:var(--dim);font-size:11.5px;display:flex;align-items:center;gap:4px}.day-news small svg{width:13px;height:13px}
+.day-news b{font-size:18px}.day-news span{font-size:13px;color:var(--dim);line-height:1.6}
+.day-news.ev-crackdown{border-color:var(--blood)}.day-news.ev-season,.day-news.ev-final{border-color:var(--green)}
+.day-news.ev-amnesty,.day-news.ev-cafe_deal{border-color:var(--blue)}.day-news.ev-slump{border-color:var(--dim)}
+.day-news.catch{border-color:var(--lamp);background:color-mix(in srgb,var(--lamp) 12%,var(--night-2));cursor:pointer}
+.day-news.catch b{color:var(--lamp)}
+.catch-tag{font-style:normal;font-size:11px;padding:1px 6px;border-radius:6px;background:var(--lamp);color:#14110a;vertical-align:1px}
 /* the mentor's story */
 .mentor{display:flex;gap:12px;align-items:flex-start}.mentor>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 .mentor>img{width:72px;height:96px;object-fit:cover;border-radius:10px;flex:none}

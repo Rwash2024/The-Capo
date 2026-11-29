@@ -38,8 +38,19 @@ const RISK = { hara: "خطر قليل", port: "خطر متوسط", towers: "خط
 const DISTRICT_COLOR = { hara: "#C8794A", port: "#5B8DB8", towers: "#D4A24C", black: "#8E6BB8", desert: "#7FA36A" };
 const picked = { cls: "الحرامي", female: false, name: "", age: "", country: "EG" };
 
+/* ---------- the day: every game day has one event, and some have "today's catch" (a special robbery, double money) ---------- */
+let allOps = [], events = [], days = [];
+const today = () => days.find((d) => d.day === roundDay()) || { event: "normal", special_op: null };
+const ev = () => events.find((e) => e.kind === today().event) || { kind: "normal", name: "يوم عادي", note: "", chance_mult: 1, gain_mult: 1, jail_mult: 1, price_mult: 1 };
+const catchOp = () => allOps.find((o) => o.id === today().special_op);
+// the special robberies show only on their day
+const refreshOps = () => (ops = allOps.filter((o) => !o.special || o.id === today().special_op));
+const priceOf = (m) => Math.round(m.price * ev().price_mult);
+// when the current game day ends (it starts every 6 hours from the round's start)
+const dayEnds = () => (round ? new Date(new Date(round.starts_at).getTime() + roundDay() * GAME_DAY).toISOString() : null);
+
 // same formulas as the server, used only to label buttons
-const chanceOf = (o) => Math.max(5, Math.min(100, Math.round(((state.skill_arm + state.skill_brain) / o.power) * 100)));
+const chanceOf = (o) => Math.max(5, Math.min(100, Math.round(((state.skill_arm + state.skill_brain) / o.power) * 100 * ev().chance_mult)));
 const bailCost = () => Math.max(100, Math.ceil(left(state.jail_until) / 60) * 150);
 const chanceColor = (c) => (c >= 70 ? "var(--green)" : c >= 40 ? "var(--lamp)" : "var(--blood)");
 // a game day is 6 real hours, so a 21-day round has 84 game days
@@ -61,18 +72,18 @@ function refillPlan() {
 // same loop as the server's fill_up(): one item again and again, stopping before sleep
 function fillPlan(m) {
   let { energy, cash, coupons, fullness } = state, times = 0;
-  while (energy < state.max_energy && cash >= m.price && fullness + m.fill < 100 && (m.venue !== "cafe" || coupons >= 1)) {
+  while (energy < state.max_energy && cash >= priceOf(m) && fullness + m.fill < 100 && (m.venue !== "cafe" || coupons >= 1)) {
     if (m.venue === "cafe") coupons--;
-    cash -= m.price; energy = Math.min(state.max_energy, energy + m.energy); fullness += m.fill; times++;
+    cash -= priceOf(m); energy = Math.min(state.max_energy, energy + m.energy); fullness += m.fill; times++;
   }
-  return { times, cost: times * m.price, energy, fullness, coupons: state.coupons - coupons };
+  return { times, cost: times * priceOf(m), energy, fullness, coupons: state.coupons - coupons };
 }
 // levels come from the server: each needs successful robberies AND respect, and opens a district
 let levels = [];
 const isOpen = (o) => state.level >= (o.min_level || 1);
 const levelName = (n = state.level) => levels.find((l) => l.level === n)?.name || "";
 const nextLevel = () => levels.find((l) => l.level === state.level + 1);
-const DISTRICT_LEVEL = (k) => Math.min(...ops.filter((o) => o.district === k).map((o) => o.min_level || 1));
+const DISTRICT_LEVEL = (k) => Math.min(...allOps.filter((o) => o.district === k && !o.special).map((o) => o.min_level || 1), levels.length || 5);
 function levelPanel(compact = false) {
   const n = nextLevel();
   const opens = n ? Object.keys(DISTRICTS).filter((k) => DISTRICT_LEVEL(k) === n.level).map((k) => DISTRICTS[k]) : [];
@@ -132,7 +143,7 @@ async function act(fn) {
     if (me && !me.isNew) state = await api.state().catch(() => state);
   }
   // anything can move the mentor's task forward, so ask again after every action
-  if (me && !me.isNew && state) progress = await api.myMissions().catch(() => progress);
+  if (me && !me.isNew && state) [progress, daily] = await Promise.all([api.myMissions().catch(() => progress), api.myDaily().catch(() => daily)]);
   busy = false;
   render();
 }
@@ -143,9 +154,11 @@ async function boot() {
     if (!session) { me = null; return render(); }
     me = (await api.profile(session.user.id)) || { id: session.user.id, isNew: true };
     if (!me.isNew) {
-      [state, ops, menu, ranks, levels, missions] = await Promise.all([api.state(), api.operations(), api.menu(), api.leaderboard(), api.levels(), api.missions()]);
-      progress = await api.myMissions();
+      [state, allOps, menu, ranks, levels, missions, events, dailyTasks] = await Promise.all([api.state(), api.operations(), api.menu(), api.leaderboard(), api.levels(), api.missions(), api.events(), api.dailyTasks()]);
+      [progress, daily] = await Promise.all([api.myMissions(), api.myDaily()]);
       round = (await api.rounds())[0];
+      days = round ? await api.roundDays(round.no) : [];
+      refreshOps();
     }
     render();
   } catch (e) {
@@ -248,8 +261,9 @@ function topBar() {
   const menuItem = (k, label) => `<button data-go="${k}" class="${screen === k ? "on" : ""}">${label}</button>`;
   return `<nav class="d-nav">
     <button class="d-logo" data-go="home"><img src="art/logo-square.jpg" alt=""><bdi>The Capo</bdi></button>
-    <div class="d-menu">${menuItem("home", "الرئيسية")}${menuItem("rob", "السرقة")}${menuItem("cafe", "القهوة")}${menuItem("food", "المطعم")}${menuItem("rank", "الترتيب")}${menuItem("players", "اللاعيبة")}</div>
+    <div class="d-menu">${menuItem("home", "الرئيسية")}${menuItem("rob", "السرقة")}${menuItem("cafe", "القهوة")}${menuItem("food", "المطعم")}${menuItem("rank", "الترتيب")}${menuItem("players", "اللاعيبة")}${menuItem("guide", "إزاي تلعب")}</div>
     <span class="d-round" data-explain="day" role="button" tabindex="0">الجولة الأولى · <b class="num">يوم ${roundDay()} من ${roundDays()}</b> · <b class="num d-clock" data-clock dir="ltr">${timeNow()}</b></span>
+    <button class="round-btn guide-btn" data-go="guide" aria-label="إزاي تلعب">${icon("book-open")}</button>
     <button class="round-btn" data-sound aria-label="${soundEnabled() ? "اقفل الصوت" : "شغّل الصوت"}">${icon(soundEnabled() ? "volume-2" : "volume-x")}</button>
     <button class="round-btn" data-out aria-label="خروج">${icon("log-out")}</button>
   </nav>`;
@@ -290,7 +304,7 @@ const EXPLAIN = [
     ["level", "trending-up", "المستوى", () => `كل مستوى محتاج عدد سرقات ناجحة **و** احترام مع بعض، والسيرفر بيطلّعك لوحده أول ما توصل. كل مستوى بيفتح حي جديد (السوق السودا في 2، والميناء في 3، والأبراج في 4، والصحرا في 5)، وبيزوّد أقصى كوبوناتك 20. شروط المستوى الجاي في الرئيسية وتحت السرقة.`.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")],
     ["respect", "crown", "الاحترام", () => "اسمك في البلد. كل سرقة ناجحة بتديك نقطتين احترام على كل نقطة طاقة صرفتها فيها، والفشل مبيديش حاجة. الترتيب كله بالاحترام، وفي آخر الجولة بيتحسم."],
     ["coupons", "ticket", "الكوبونات", () => `كل طلب في القهوة بكوبون، والشحن الكامل بكوبون لكل 100 طاقة. بتبدأ الجولة بـ 200، وبييجي كوبون كل 20 دقيقة (72 في اليوم الحقيقي) لحد <b class="num">${state.max_coupons}</b>. المطعم مبياخدش كوبونات.`],
-    ["day", "clock", "يوم اللعبة", () => `يوم اللعبة 6 ساعات، يعني 4 أيام لعبة في اليوم الحقيقي. الجولة دي <b class="num">${roundDays()}</b> يوم لعبة، والساعة فوق بتوقيت القاهرة للكل.`],
+    ["day", "clock", "يوم اللعبة", () => `كل يوم لعبة ليه خبر في الجريدة: "حملة" (أصعب وبيكسّب أكتر)، أو "موسم"، أو "سوق نايم"، أو "عفو عام" (حجز أقصر)، أو "قعدة حلوة" (القهوة والمطعم أرخص). وفي أيام فيها <b>"صيدة النهارده"</b>: سرقة خاصة بمكسب ×2 ليوم واحد بس. وآخر 8 أيام في الجولة كل سرقة بـ +50%. يوم اللعبة 6 ساعات، يعني 4 أيام لعبة في اليوم الحقيقي. الجولة دي <b class="num">${roundDays()}</b> يوم لعبة، والساعة فوق بتوقيت القاهرة للكل.`],
   ]],
 ];
 function explain(key) {
@@ -340,6 +354,16 @@ const page = (art, ic, kicker, title, sub, content) => `<section class="page"><i
   <div class="content"><div class="g-head"><div class="q-sign">${icon(ic)}</div><div><span class="title">${kicker}</span><h2>${title}</h2><div class="sub">${sub}</div></div></div>${content}</div></section>`;
 
 /* ---------- screens ---------- */
+// the top of the newspaper: today's event and today's catch, with the time left in this game day
+function dayNews() {
+  const e = ev(), c = catchOp(), ends = dayEnds();
+  const left6 = ends ? `<b class="num" data-until="${ends}">${clock(left(ends))}</b>` : "";
+  const eventBox = `<div class="day-news ev-${e.kind}"><small>خبر اليوم ${roundDay()} · فاضل ${left6}</small><b>${esc(e.name)}</b><span>${esc(e.note)}</span></div>`;
+  const catchBox = c ? `<button class="day-news catch" data-go="rob" data-mission-op="${c.id}"><small>${icon("target")} صيدة النهارده · بس لحد آخر اليوم</small><b>${esc(c.name)}</b>
+      <span>${DISTRICTS[c.district]} · ${isOpen(c) ? `فرصتك ${chanceOf(c)}% · حوالي ${fmt(average(c))}$ (مكسب ×2)` : `بتتفتح في مستوى ${c.min_level}`}</span></button>` : "";
+  return `<div class="day-row${c ? " two" : ""}">${eventBox}${catchBox}</div>`;
+}
+
 function homeScreen() {
   const best = bestOp();
   const card = (to, art, tag, title, text, cls = "") => `<button class="nc${cls}" data-go="${to}"><img class="nc-img" src="art/${art}.jpg" alt=""><span class="nc-txt"><small>${tag}</small><b>${title}</b><span>${text}</span></span><i class="nc-go">‹</i></button>`;
@@ -347,6 +371,7 @@ function homeScreen() {
   return `<div class="home">
     <article class="paper">
       <div class="news-mast"><h3>جريدة البلد</h3><small>دوس على أي خبر تروح لمكانه</small></div>
+      ${dayNews()}
       <div class="nc-grid">
         ${card("rank", "scene-elders", "الترتيب", top ? `الأول دلوقتي: ${esc(top.name)}` : "لسه مفيش ترتيب", top ? `${fmt(top.respect)} احترام · في الترتيب ${ranks.length} ${ranks.length > 2 && ranks.length <= 10 ? "لاعيبة" : "لاعب"}` : "أول سرقة ناجحة بتحطك فيه", " wide shine")}
         ${card("rob", "district-towers", "السرقة", "30 عملية في 5 أحياء", "كل نجاح بيزوّد فلوسك واحترامك")}
@@ -356,7 +381,9 @@ function homeScreen() {
       </div>
     </article>
     <aside class="side">
+      ${welcomeCard()}
       ${mentorCard()}
+      ${dailyPanel()}
       <button class="go-rob" data-go="rob" ${best ? `data-quick="${best.id}"` : ""}><span>روح اسرق</span><small>${best ? `${esc(best.name)} · فرصتك ${chanceOf(best)}% · طاقتك ${state.energy}` : "شوف العمليات اللي تناسب طاقتك"}</small></button>
       <div class="d-panel"><h4>أول 3 <small>بالاحترام</small></h4>${ranks.slice(0, 3).map(rankRow).join("") || '<p class="dim">لسه مفيش لاعيبة.</p>'}</div>
       ${levelPanel()}
@@ -387,7 +414,7 @@ function resultCard() {
 }
 
 /* ---------- the robbery picker, as approved in the prototype ---------- */
-const average = (o) => o.power * o.energy * 3;
+const average = (o) => Math.round(o.power * o.energy * 3 * ev().gain_mult * (o.special ? 2 : 1));
 const FILTERS = [["all", "الكل"], ["can", "تقدر عليها دلوقتي"], ["sure", "مضمونة"], ...Object.entries(DISTRICTS)];
 // open robberies first (best chance on top), then the locked ones by the level that opens them
 const filtered = () => ops
@@ -396,7 +423,7 @@ const filtered = () => ops
 function opLine(o, starred) {
   const c = chanceOf(o);
   const chip = isOpen(o) ? `<span class="chance" style="--c:${chanceColor(c)}">فرصتك ${c}%</span>` : `<span class="chance locked">${icon("lock")} مستوى ${o.min_level}</span>`;
-  return `${chip}<span class="op-text"><b>${starred ? "★ " : ""}${esc(o.name)}</b>
+  return `${chip}<span class="op-text"><b>${starred ? "★ " : ""}${esc(o.name)}${o.special ? ` <em class="catch-tag">صيدة النهارده ×2</em>` : ""}</b>
     <small><span style="color:${DISTRICT_COLOR[o.district]}">${DISTRICTS[o.district]}</span> · ${icon("zap")} ${o.energy} · ${icon("biceps-flexed")} ${o.power} · حوالي ${fmt(average(o))}$</small></span>`;
 }
 
@@ -432,6 +459,7 @@ function robScreen() {
     : lockedHere || '<p class="dim">مفيش سرقات بالفلتر ده دلوقتي.</p>';
   return page(art, "venetian-mask", "30 سرقة في بلد المعلّمين", "اختار السرقة", `طاقتك <b class="num">${state.energy}/${fmt(tank())}</b> · قوة سرقتك <b class="num">${state.skill_arm + state.skill_brain}</b>`,
     `<div class="g-tabs">${FILTERS.map(([k, v]) => `<button data-filter="${k}" class="${filter === k ? "on" : ""}">${v}</button>`).join("")}</div>
+     ${ev().kind !== "normal" ? `<div class="hint">${icon("newspaper")} <b>${esc(ev().name)}:</b> ${esc(ev().note)}</div>` : ""}
      ${refillButton()}
      ${resultCard()}
      ${mentorCard(true)}
@@ -483,12 +511,13 @@ function menuScreen(venue) {
   return page(cafe ? "scene-cafe" : "scene-elders", cafe ? "coffee" : "soup", cafe ? "الحارة القديمة" : "عربية وقعدة",
     cafe ? "القهوة" : "المطعم", cafe ? "كل طلب بكوبون" : "بالفلوس بس، وبيشبّع أكتر",
     `<p class="dim">لو الشبع وصل 100 هتنام 5 دقايق.</p>
+     ${ev().price_mult < 1 ? `<div class="hint">${icon("badge-percent")} <b>${esc(ev().name)}:</b> كل الأسعار هنا بخصم ${Math.round((1 - ev().price_mult) * 100)}% النهارده.</div>` : ""}
      ${why ? `<div class="hint">${why}</div>` : sleepHint(venue)}
      ${fillButton(venue)}
      <div class="list">${menu.filter((m) => m.venue === venue).map((m) => {
-       const off = full || state.cash < m.price || (cafe && state.coupons < 1), warn = state.fullness + m.fill >= 100, fav = favOf(venue) === m.id;
+       const off = full || state.cash < priceOf(m) || (cafe && state.coupons < 1), warn = state.fullness + m.fill >= 100, fav = favOf(venue) === m.id;
        return `<div class="op-row"><button class="star${fav ? " on" : ""}" data-fav="${m.id}" data-venue="${venue}" aria-pressed="${fav}" aria-label="${fav ? "شيل" : "خلّي"} ${esc(m.name)} ${fav ? "من" : ""} المفضل">${fav ? "★" : "☆"}</button>
-         <button class="op" data-order="${m.id}" ${off ? "disabled" : ""}><div><b>${esc(m.name)} <em>${esc(m.note)}</em></b><small>+${m.energy} طاقة · شبع +${m.fill} · ${fmt(m.price)}$${warn ? ' · <span class="sleepy">هتنام بعدها</span>' : ""}</small></div><span class="go">اطلب</span></button></div>`;
+         <button class="op" data-order="${m.id}" ${off ? "disabled" : ""}><div><b>${esc(m.name)} <em>${esc(m.note)}</em></b><small>+${m.energy} طاقة · شبع +${m.fill} · ${fmt(priceOf(m))}$${warn ? ' · <span class="sleepy">هتنام بعدها</span>' : ""}</small></div><span class="go">اطلب</span></button></div>`;
      }).join("")}</div>`);
 }
 
@@ -499,7 +528,7 @@ function fillButton(venue) {
   const m = menu.find((x) => x.id === favOf(venue) && x.venue === venue);
   if (!m) return `<div class="hint">دوس ☆ جنب صنفك المفضل، ويظهرلك زرار "املا طاقتي" يطلبه كذا مرة لحد ${state.max_energy} طاقة من غير ما تنام.</div>`;
   const p = fillPlan(m);
-  const why = state.energy >= state.max_energy ? `طاقتك مليانة (${state.max_energy})` : !p.times ? (state.fullness + m.fill >= 100 ? "الشبع عالي، الصنف ده هينيّمك" : state.cash < m.price ? "فلوسك مش كفاية" : "خلصت كوبوناتك") : "";
+  const why = state.energy >= state.max_energy ? `طاقتك مليانة (${state.max_energy})` : !p.times ? (state.fullness + m.fill >= 100 ? "الشبع عالي، الصنف ده هينيّمك" : state.cash < priceOf(m) ? "فلوسك مش كفاية" : "خلصت كوبوناتك") : "";
   return `<button class="refill" data-fill="${m.id}" ${why ? "disabled" : ""}>${icon("zap")}<span><b>املا طاقتي بـ ${esc(m.name)}</b>
     <small>${why || `×${p.times} · ${fmt(p.cost)}$${p.coupons ? ` · ${count(p.coupons, "كوبون", "كوبونات")}` : ""} · طاقتك هتبقى ${p.energy} والشبع ${p.fullness}`}</small></span></button>`;
 }
@@ -529,6 +558,74 @@ function effectPicker() {
     <div class="fx-grid">${choice("", "من غير")}${Object.entries(EFFECTS).map(([k, v]) => choice(k, v)).join("")}</div></div>`;
 }
 
+/* ---------- "how to play": the beginner's guide, in our words and our real rules. Keep in step with the server ---------- */
+const GUIDE = [
+  ["sparkles", "اللعبة في دقيقة", () => `<p>انت لسه نازل <b>بلد المعلّمين</b>. بتسرق علشان تكسب فلوس و<b>احترام</b>، وبتكبر مستوى ورا مستوى، والأحياء الأغنى بتفتحلك. الجولة <b>21 يوم</b>، والترتيب بالاحترام، واللي فوق في الآخر هو الكبير.</p>`],
+  ["footprints", "أول 5 خطوات", () => `<ol>
+      <li><b>اقرا كلام المعلّم سيد</b> في الرئيسية ونفّذ اللي بيقوله. كل جزء بيعلّمك حاجة وبيديك جايزة.</li>
+      <li><b>روح السرقة</b>، واختار سرقة "فرصتك" فيها خضرا (100% يعني مضمونة)، وعلّم <b>"استخدم كل الطاقة"</b> ودوس "اسرق".</li>
+      <li>لما الطاقة تخلص: <b>اقعد على القهوة أو المطعم</b>، أو استنى وهي بترجع لوحدها، أو اعمل <b>"شحن كامل"</b>.</li>
+      <li><b>استلم مهام اليوم</b> من الرئيسية: 3 مهام بتتغير كل يوم لعبة، وجايزتها كوبونات وفلوس.</li>
+      <li>كمّل لحد ما <b>تطلع مستوى</b>: كل مستوى بيفتح حي جديد سرقاته بتكسّب أكتر.</li></ol>`],
+  ["zap", "الطاقة والشحن", () => `<p>كل سرقة بتاخد طاقة. الوقت بيرجّعلك 5 كل 3 دقايق، و<b>القهوة والمطعم</b> بيملوك على طول، بس كلهم لحد <b>${state.max_energy}</b> بس.</p>
+      <p><b>"شحن كامل"</b> في صفحة السرقة بيوصلك لـ <b>${fmt(tank())}</b> بفلوس اللعبة (20$ للنقطة) وكوبون لكل 100 طاقة، والسعر بيبان قبل ما تأكد.</p>
+      <p>في القهوة والمطعم دوس <b>☆</b> جنب صنفك المفضل، وبعدها <b>"املا طاقتي"</b> هيطلبه كذا مرة لحد ${state.max_energy}، من غير ما تنام.</p>`],
+  ["soup", "الشبع والنوم", () => `<p>كل أكلة ومشروب بيزوّد <b>الشبع</b>، وهو بينزل لوحده نقطة كل دقيقتين. لو وصل 100 <b>هتنام 5 دقايق</b> ومتعرفش تعمل حاجة. اللعبة بتنبّهك قبل الطلب اللي هينيّمك.</p>`],
+  ["ticket", "الكوبونات", () => `<p>كل طلب في <b>القهوة</b> بكوبون (المطعم لأ)، والشحن الكامل بكوبون لكل 100 طاقة. بتبدأ بـ <b>200</b>، وبييجي كوبون كل <b>20 دقيقة</b> لحد ${state.max_coupons}، وبتكسب كوبونات من المعلّم ومهام اليوم.</p>`],
+  ["venetian-mask", "السرقة والحجز", () => `<p>جنب كل سرقة <b>"فرصتك %"</b>: الأخضر مضمون تقريبًا، والأحمر خطر. فرصتك = (دراع + عقل) ÷ القوة المطلوبة، فكل ما تنجح وتقوى الأرقام بتخضرّ.</p>
+      <p>لو السرقة فشلت ممكن <b>تتحجز</b> في القسم دقايق على قد السرقة. تقدر تستنى أو تدفع <b>كفالة</b> بفلوس اللعبة (بتقل مع الوقت). وأول 3 أيام انت جديد ومبتتحجزش.</p>`],
+  ["trending-up", "المستويات والأحياء", () => `<p>كل مستوى محتاج <b>سرقات ناجحة واحترام</b> مع بعض، والترقية أوتوماتيك. الأحياء بتفتح كده: الحارة القديمة من الأول، والسوق السودا في 2، والميناء في 3، والأبراج في 4، والصحرا في 5. الحي المقفول بيبان رمادي بقفل.</p>`],
+  ["newspaper", "يوم اللعبة والجريدة", () => `<p>يوم اللعبة <b>6 ساعات</b>، والجولة ${roundDays()} يوم لعبة. كل يوم ليه <b>خبر</b> في أول الجريدة بيغيّر اللعب: "حملة" (أصعب وبيكسّب أكتر)، و"موسم"، و"سوق نايم"، و"عفو عام"، و"قعدة حلوة" (القهوة أرخص).</p>
+      <p>وفي أيام فيها <b>"صيدة النهارده"</b>: سرقة خاصة بمكسب ×2 ليوم واحد بس. وآخر 8 أيام في الجولة كل سرقة بـ +50%.</p>`],
+  ["list-checks", "المعلّم ومهام اليوم", () => `<p><b>المعلّم سيد</b> بيديك حكاية على أجزاء في أول 3 مستويات: كل جزء هدف وجايزة، و"روح نفّذ" بيوديك للمكان.</p>
+      <p><b>مهام اليوم</b> 3 مهام بتتغير كل يوم لعبة. جوايزها بتتضاعف: ×1 في أول تلت الجولة، و×2 في التاني، و×3 في الأخير.</p>`],
+  ["trophy", "الترتيب والجولة", () => `<p>الترتيب بالاحترام، وكل سرقة ناجحة بتديك نقطتين احترام على كل نقطة طاقة صرفتها فيها. لما الجولة تخلص بتيجي استراحة، وبعدها جولة جديدة كل الناس بتبدأ فيها من الأول.</p>`],
+  ["lightbulb", "نصايح سريعة", () => `<ul>
+      <li>اقرا خبر اليوم قبل ما تسرق: في "الحملة" السرقات الصعبة ممكن تحجزك.</li>
+      <li>الصيدة بتخلص مع آخر اليوم، فلو شفتها اعملها.</li>
+      <li>دوس على أي رقم فوق (الطاقة، والاحترام، والكوبونات...) هيطلعلك <b>شرح أرقامك</b>.</li>
+      <li>متضيّعش الكوبونات على مشروبات صغيرة لو هتعمل شحن كامل.</li></ul>`],
+  ["shield-check", "قوانين البلد", () => `<ul>
+      <li>حساب واحد لكل لاعب. ممنوع برامج اللعب الأوتوماتيك.</li>
+      <li>لو لقيت غلطة أو ثغرة بلّغ عنها، ومتستغلهاش.</li>
+      <li>الفلوس الحقيقية مبتشتريش قوة هنا، كله بالمجهود.</li>
+      <li>احترم الناس في الشات. التفاصيل في <a href="terms.html">شروط اللعب</a>.</li></ul>`],
+];
+function guideScreen() {
+  return page("scene-mentor", "book-open", "دليل المبتدئين", "إزاي تلعب", "كل اللي محتاج تعرفه علشان تبدأ صح",
+    `<nav class="guide-toc">${GUIDE.map(([ic, title], i) => `<a href="#g-${i}">${title}</a>`).join("")}</nav>
+     ${GUIDE.map(([ic, title, body], i) => `<section class="d-panel guide-sec" id="g-${i}"><h4>${icon(ic)} ${title}</h4>${body()}</section>`).join("")}
+     <button class="big" data-go="home">يلا نبدأ</button>`);
+}
+// a short welcome on the home page until the player opens the guide or closes it
+const guideSeen = () => { try { return localStorage.getItem("capo-guide") === "1"; } catch { return true; } };
+const markGuide = () => { try { localStorage.setItem("capo-guide", "1"); } catch { /* private window */ } };
+const welcomeCard = () => guideSeen() ? "" : `<div class="d-panel welcome"><b>أول مرة في البلد؟</b><p>اقرا "إزاي تلعب" في دقيقتين، وهتعرف تسرق وتشحن وتكبر صح.</p>
+  <div class="row"><button class="big" data-go="guide">إزاي تلعب</button><button class="mini" data-guide-close>بعدين</button></div></div>`;
+
+/* ---------- today's tasks: three a game day, rewards x1/x2/x3 by the third of the round ---------- */
+let dailyTasks = [], daily = [];
+function dailyPanel() {
+  if (!daily.length) return "";
+  const mult = daily[0].mult, ends = daily[0].ends;
+  return `<div class="d-panel daily"><h4>مهام اليوم <small>${mult > 1 ? `الجوايز ×${mult} · ` : ""}بتتغير بعد <b class="num" data-until="${ends}">${clock(left(ends))}</b></small></h4>
+    ${daily.map((d) => {
+      const t = dailyTasks.find((x) => x.id === d.id);
+      if (!t) return "";
+      const done = d.have >= t.need, reward = [t.reward_coupons && count(t.reward_coupons * mult, "كوبون", "كوبونات"), t.reward_cash && fmt(t.reward_cash * mult) + "$"].filter(Boolean).join(" · ");
+      return `<div class="task${d.claimed ? " claimed" : done ? " ready" : ""}"><div class="lv-row"><span>${esc(t.title)}</span><div class="bar"><i style="width:${(d.have / t.need) * 100}%;--c:${done ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${fmt(d.have)}/${fmt(t.need)}</b></div>
+        ${d.claimed ? `<small class="dim">${icon("check")} استلمت</small>` : done ? `<button class="mini claim" data-daily="${t.id}">استلم ${reward}</button>` : `<small class="dim">الجايزة: ${reward}</small>`}</div>`;
+    }).join("")}</div>`;
+}
+async function claimDaily(id) {
+  await act(async () => {
+    const r = await api.claimDaily(id);
+    state = r.state;
+    sfx("cash");
+    toast("مهمة خلصت: " + [r.coupons && count(r.coupons, "كوبون", "كوبونات"), r.cash && fmt(r.cash) + "$"].filter(Boolean).join(" · "));
+  });
+}
+
 // everyone in the round: online players first, then by respect
 function playersScreen() {
   const list = [...ranks].sort((a, b) => b.online - a.online || b.respect - a.respect);
@@ -542,14 +639,15 @@ function playersScreen() {
 }
 
 function render() {
+  if (state) refreshOps(); // a new game day can bring or take away today's catch
   if (!me) root.innerHTML = authScreen();
   else if (me.isNew) root.innerHTML = createScreen();
   else if (!me.country) root.innerHTML = completeScreen();
   else {
     const asleep = left(state.asleep_until);
-    const views = { home: homeScreen, rank: rankScreen, players: playersScreen,rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
+    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
     let body;
-    if (roundOver() && !["home", "rank", "players"].includes(screen)) body = page("scene-city", "flag", "الجولة خلصت", "استراحة", "الجولة الجاية قريب", '<p class="dim">الترتيب لسه مفتوح.</p>');
+    if (roundOver() && !["home", "rank", "players", "guide"].includes(screen)) body = page("scene-city", "flag", "الجولة خلصت", "استراحة", "الجولة الجاية قريب", '<p class="dim">الترتيب لسه مفتوح.</p>');
     else if (left(state.jail_until) && ["rob", "cafe", "food"].includes(screen)) body = jailScreen();
     else body = views[screen]();
     root.innerHTML = miniBar() + topBar() + hud() + tiles()
@@ -574,6 +672,11 @@ function wire() {
     return d.quick ? rob(Number(d.quick)) : go(d.go);
   });
   on("[data-claim]", (d) => claim(Number(d.claim)));
+  on("[data-daily]", (d) => claimDaily(Number(d.daily)));
+  on("[data-guide-close]", () => { markGuide(); render(); });
+  if (screen === "guide") markGuide();
+  // the guide's contents jump inside the page without changing the address
+  root.querySelectorAll(".guide-toc a").forEach((a) => (a.onclick = (e) => { e.preventDefault(); document.querySelector(a.getAttribute("href"))?.scrollIntoView({ block: "start", behavior: "smooth" }); }));
   on("[data-soon]", (d) => toast(d.soon + ": لسه بنبنيه، قريب."));
   on("[data-filter]", (d) => { filter = d.filter; listOpen = false; last = null; render(); });
   on("[data-open]", () => { listOpen = !listOpen; render(); root.querySelector(".pick-list .on")?.scrollIntoView({ block: "nearest" }); });

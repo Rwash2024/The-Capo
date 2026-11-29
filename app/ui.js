@@ -2,7 +2,8 @@
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const fmt = (n) => Number(n).toLocaleString("en-US");
 export const left = (iso) => Math.max(0, Math.ceil((new Date(iso || 0) - Date.now()) / 1000));
-export const clock = (s) => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+// mm:ss, or h:mm:ss from an hour up (the game day lasts 6 hours)
+export const clock = (s) => (s >= 3600 ? Math.floor(s / 3600) + ":" + String(Math.floor((s % 3600) / 60)).padStart(2, "0") : String(Math.floor(s / 60)).padStart(2, "0")) + ":" + String(s % 60).padStart(2, "0");
 
 const CLASS_ART = { "الحرامي": "thief", "البلطجي": "bully", "التاجر": "merchant", "المخلّص": "fixer" };
 export const face = (cls, female) => `art/avatar-${CLASS_ART[cls] || "thief"}-${female ? "f" : "m"}.jpg`;
