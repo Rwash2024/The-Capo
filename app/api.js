@@ -56,6 +56,7 @@ export const api = {
   haraMissions: () => take(db.from("hara_missions").select("*").order("id")),
   myHara: () => take(db.rpc("my_hara")),
   claimHara: (id) => take(db.rpc("claim_hara", { p_id: id })),
+  heroes: () => take(db.rpc("heroes")),
   levels: () => take(db.from("levels").select("*").order("level")),
   operations: () => take(db.from("operations").select("*").order("id")),
   menu: () => take(db.from("menu_items").select("*").order("id")),
