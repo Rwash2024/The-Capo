@@ -42,9 +42,84 @@ const picked = { cls: "الحرامي", female: false, name: "", age: "", countr
 const chanceOf = (o) => Math.max(5, Math.min(100, Math.round(((state.skill_arm + state.skill_brain) / o.power) * 100)));
 const bailCost = () => Math.max(100, Math.ceil(left(state.jail_until) / 60) * 150);
 const chanceColor = (c) => (c >= 70 ? "var(--green)" : c >= 40 ? "var(--lamp)" : "var(--blood)");
-const roundDay = () => (round ? Math.max(1, Math.min(21, Math.floor((Date.now() - new Date(round.starts_at)) / 864e5) + 1)) : 1);
+// a game day is 6 real hours, so a 21-day round has 84 game days
+const GAME_DAY = 6 * 36e5;
+const roundDays = () => (round ? Math.round((new Date(round.ends_at) - new Date(round.starts_at)) / GAME_DAY) : 84);
+const roundDay = () => (round ? Math.max(1, Math.min(roundDays(), Math.floor((Date.now() - new Date(round.starts_at)) / GAME_DAY) + 1)) : 1);
 const roundOver = () => round && Date.now() >= new Date(round.ends_at);
-const bestOp = () => ops.filter((o) => o.energy <= state.energy && chanceOf(o) >= 70).sort((a, b) => b.power * b.energy - a.power * a.energy)[0];
+// the game's clock: Cairo time for everyone, so a day in the round starts at the same moment for all players
+const timeNow = () => new Date().toLocaleTimeString("en-GB", { hour12: false, timeZone: "Africa/Cairo" });
+// energy: time, the cafe and the restaurant fill up to max_energy (100); only the full refill reaches tank_energy (1000)
+const tank = () => state.tank_energy || 1000;
+// Arabic counting: 3 to 10 take the plural ("3 مرات"), everything else the singular ("11 مرة")
+const count = (n, one, few) => `${fmt(n)} ${n >= 3 && n <= 10 ? few : one}`;
+const REFILL_PRICE = 20, REFILL_PER_COUPON = 100; // same as the server's full_refill()
+function refillPlan() {
+  const fill = Math.max(0, Math.min(tank() - state.energy, state.coupons * REFILL_PER_COUPON, Math.floor(state.cash / REFILL_PRICE)));
+  return { fill, cost: fill * REFILL_PRICE, coupons: Math.ceil(fill / REFILL_PER_COUPON) };
+}
+// same loop as the server's fill_up(): one item again and again, stopping before sleep
+function fillPlan(m) {
+  let { energy, cash, coupons, fullness } = state, times = 0;
+  while (energy < state.max_energy && cash >= m.price && fullness + m.fill < 100 && (m.venue !== "cafe" || coupons >= 1)) {
+    if (m.venue === "cafe") coupons--;
+    cash -= m.price; energy = Math.min(state.max_energy, energy + m.energy); fullness += m.fill; times++;
+  }
+  return { times, cost: times * m.price, energy, fullness, coupons: state.coupons - coupons };
+}
+// levels come from the server: each needs successful robberies AND respect, and opens a district
+let levels = [];
+const isOpen = (o) => state.level >= (o.min_level || 1);
+const levelName = (n = state.level) => levels.find((l) => l.level === n)?.name || "";
+const nextLevel = () => levels.find((l) => l.level === state.level + 1);
+const DISTRICT_LEVEL = (k) => Math.min(...ops.filter((o) => o.district === k).map((o) => o.min_level || 1));
+function levelPanel(compact = false) {
+  const n = nextLevel();
+  const opens = n ? Object.keys(DISTRICTS).filter((k) => DISTRICT_LEVEL(k) === n.level).map((k) => DISTRICTS[k]) : [];
+  const row = (label, have, need) => `<div class="lv-row"><span>${label}</span><div class="bar"><i style="width:${Math.min(100, (have / need) * 100)}%;--c:${have >= need ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${fmt(Math.min(have, need))}/${fmt(need)}</b></div>`;
+  return `<div class="d-panel lv-panel"><h4>مستوى ${state.level} · ${esc(levelName())} <small>${n ? `الجاي: ${esc(n.name)}` : "آخر مستوى متاح دلوقتي"}</small></h4>
+    ${n ? row("سرقات ناجحة", state.rob_wins || 0, n.wins) + row("احترام", state.respect, n.respect)
+      + (compact ? "" : `<p class="dim">${opens.length ? `في مستوى ${n.level} بيتفتح ${opens.join(" و")}، و` : ""}أقصى كوبوناتك بيزيد 20.</p>`) : '<p class="dim">المستويات الجاية هتفتح مع الورشة والشلّة.</p>'}</div>`;
+}
+/* ---------- the mentor's story: one part at a time, the server checks the goal and gives the reward ---------- */
+let missions = [], progress = [];
+const MENTOR = "المعلّم سيد";
+const CHAPTERS = { 1: "أول يوم في الحارة", 2: "السوق السودا", 3: "الميناء" };
+// the part to show: the first one not claimed, in the lowest open chapter
+function currentMission() {
+  for (const p of progress) if (!p.claimed) return { ...missions.find((m) => m.id === p.id), have: p.have };
+  return null;
+}
+const rewardText = (m) => [m.reward_cash && fmt(m.reward_cash) + "$", m.reward_coupons && count(m.reward_coupons, "كوبون", "كوبونات"), m.reward_energy && `+${m.reward_energy} طاقة`].filter(Boolean).join(" · ");
+function mentorCard(compact = false) {
+  const m = currentMission();
+  if (!m) {
+    const more = levels.some((l) => l.level > state.level) || missions.some((x) => x.chapter > state.level);
+    return compact ? "" : `<div class="d-panel mentor"><img src="art/scene-mentor.jpg" alt=""><div><small>${MENTOR}</small><b>${more ? "استنى لما تكبر" : "خلّصت حكايتي"}</b><p>${more ? "خلّصت كل اللي عندي ليك دلوقتي. اطلع المستوى الجاي وتعالالي." : "اللي جاي محتاج حد أكبر مني. ربنا معاك."}</p></div></div>`;
+  }
+  const done = m.have >= m.need, parts = missions.filter((x) => x.chapter === m.chapter).length;
+  const go = m.kind === "rob" ? `data-go="rob" data-mission-op="${m.target}"` : m.kind === "cafe" ? 'data-go="cafe"' : m.kind === "food_fill" ? 'data-go="food"' : 'data-go="rob"';
+  const action = done ? `<button class="big" data-claim="${m.id}">استلم: ${rewardText(m)}</button>`
+    : `<button class="mini" ${go}>روح نفّذ</button>`;
+  return `<div class="d-panel mentor${done ? " ready" : ""}${compact ? " compact" : ""}">
+    ${compact ? "" : `<img src="art/scene-mentor.jpg" alt="">`}
+    <div><small>${MENTOR} · الفصل ${m.chapter}: ${CHAPTERS[m.chapter] || ""} · ${m.part}/${parts}</small><b>${esc(m.title)}</b>
+      ${compact ? "" : `<p class="say">«${esc(m.story)}»</p>`}
+      <div class="lv-row"><span>${esc(m.goal)}</span><div class="bar"><i style="width:${(m.have / m.need) * 100}%;--c:${done ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${m.have}/${m.need}</b></div>
+      ${done ? "" : `<small class="dim">الجايزة: ${rewardText(m)}</small>`}
+      ${action}</div></div>`;
+}
+async function claim(id) {
+  await act(async () => {
+    const r = await api.claimMission(id);
+    state = r.state;
+    sfx("cash");
+    fireworks();
+    toast("المعلّم ادّاك: " + [r.cash && fmt(r.cash) + "$", r.coupons && count(r.coupons, "كوبون", "كوبونات"), r.energy && `+${r.energy} طاقة`].filter(Boolean).join(" · "));
+  });
+}
+
+const bestOp = () => ops.filter((o) => isOpen(o) && o.energy <= state.energy && chanceOf(o) >= 70).sort((a, b) => b.power * b.energy - a.power * a.energy)[0];
 
 /* ---------- actions: one at a time, errors in plain words ---------- */
 async function act(fn) {
@@ -56,6 +131,8 @@ async function act(fn) {
     toast(e.message, false);
     if (me && !me.isNew) state = await api.state().catch(() => state);
   }
+  // anything can move the mentor's task forward, so ask again after every action
+  if (me && !me.isNew && state) progress = await api.myMissions().catch(() => progress);
   busy = false;
   render();
 }
@@ -66,7 +143,8 @@ async function boot() {
     if (!session) { me = null; return render(); }
     me = (await api.profile(session.user.id)) || { id: session.user.id, isNew: true };
     if (!me.isNew) {
-      [state, ops, menu, ranks] = await Promise.all([api.state(), api.operations(), api.menu(), api.leaderboard()]);
+      [state, ops, menu, ranks, levels, missions] = await Promise.all([api.state(), api.operations(), api.menu(), api.leaderboard(), api.levels(), api.missions()]);
+      progress = await api.myMissions();
       round = (await api.rounds())[0];
     }
     render();
@@ -92,27 +170,24 @@ function showScreen() {
 async function rob(id, all = false) {
   const o = ops.find((x) => x.id === id);
   if (busy || !o) return;
-  const times = all ? Math.floor(state.energy / o.energy) : 1;
+  const times = all ? Math.floor(state.energy / o.energy) : 1, before = state.level;
   await act(async () => {
     screen = "rob";
     chosen = o.id;
     listOpen = false;
     remember();
     const total = { op: o.name, times: 0, wins: 0, reward: 0, arm: 0, brain: 0, jail: 0 };
-    const attempt = async () => {
-      const r = await api.rob(id);
-      state = r.state;
-      total.times++;
-      if (r.success) { total.wins++; total.reward += r.reward; total[r.skill]++; }
-      total.jail = r.jail_minutes;
-      return r;
-    };
+    // one call for the whole run, so a full tank of 1000 doesn't mean hundreds of requests
     await suspense(o.name, chanceOf(o), async () => {
-      await attempt();
-      try { while (total.times < times && !total.jail && state.energy >= o.energy) await attempt(); }
-      catch (e) { toast(e.message, false); } // keep what already happened
+      const r = await api.robMany(id, times);
+      state = r.state;
+      Object.assign(total, { times: r.times, wins: r.wins, reward: r.reward, arm: r.arm, brain: r.brain, jail: r.jail_minutes });
     });
     total.line = total.wins ? winLine() : "";
+    if (state.level > before) {
+      const opened = Object.keys(DISTRICTS).filter((k) => DISTRICT_LEVEL(k) > before && DISTRICT_LEVEL(k) <= state.level).map((k) => DISTRICTS[k]);
+      setTimeout(() => { sfx("intro"); fireworks(); toast(`طلعت مستوى ${state.level}: ${levelName()}${opened.length ? ` · ${opened.join(" و")} اتفتح` : ""}`); }, 900);
+    }
     last = total;
     if (total.wins) {
       sfx("cash");
@@ -174,26 +249,70 @@ function topBar() {
   return `<nav class="d-nav">
     <button class="d-logo" data-go="home"><img src="art/logo-square.jpg" alt=""><bdi>The Capo</bdi></button>
     <div class="d-menu">${menuItem("home", "الرئيسية")}${menuItem("rob", "السرقة")}${menuItem("cafe", "القهوة")}${menuItem("food", "المطعم")}${menuItem("rank", "الترتيب")}${menuItem("players", "اللاعيبة")}</div>
-    <span class="d-round">الجولة الأولى · <b class="num">يوم ${roundDay()} من 21</b></span>
+    <span class="d-round" data-explain="day" role="button" tabindex="0">الجولة الأولى · <b class="num">يوم ${roundDay()} من ${roundDays()}</b> · <b class="num d-clock" data-clock dir="ltr">${timeNow()}</b></span>
     <button class="round-btn" data-sound aria-label="${soundEnabled() ? "اقفل الصوت" : "شغّل الصوت"}">${icon(soundEnabled() ? "volume-2" : "volume-x")}</button>
     <button class="round-btn" data-out aria-label="خروج">${icon("log-out")}</button>
   </nav>`;
 }
 
+// the bar is the whole tank; the line marks where normal filling stops, and energy above it shows brighter
+function energyBar() {
+  const mark = (state.max_energy / tank()) * 100, w = Math.min(100, (state.energy / tank()) * 100);
+  const split = state.energy > 0 ? (state.max_energy / state.energy) * 100 : 100; // where the normal part ends inside the fill
+  return `<div class="bar e-bar${state.energy > state.max_energy ? " over" : ""}" style="--mark:${mark}%"><i style="width:${w}%;--split:${split}%"></i></div>`;
+}
+
 function hud() {
-  const bar = (label, value, max, color) => `<div><span>${label}</span><div class="bar"><i style="width:${(value / max) * 100}%;--c:${color}"></i></div><b class="num">${value}/${max}</b></div>`;
-  const stat = (label, value) => `<div><dt>${label}</dt><dd class="num">${value}</dd></div>`;
+  // every number opens its explanation
+  const tap = (key, label) => `data-explain="${key}" role="button" tabindex="0" aria-label="${label}: إيه ده؟"`;
+  const bar = (key, label, value, max, color) => `<div ${tap(key, label)}><span>${label}</span><div class="bar"><i style="width:${(value / max) * 100}%;--c:${color}"></i></div><b class="num">${value}/${max}</b></div>`;
+  const stat = (key, label, value) => `<div ${tap(key, label)}><dt>${label}</dt><dd class="num">${value}</dd></div>`;
   return `<header class="d-hud">
-    <div class="d-me"><img class="avatar" src="${face(me.class, me.female)}" alt=""><button class="me-name" data-go="players" title="غيّر تأثير اسمك"><b>${nameTag(me.name, me.name_effect)}</b><small>مستوى ${state.level} · ${me.class}</small></button></div>
-    <div class="d-bars">${bar("الطاقة", state.energy, state.max_energy, "var(--lamp)")}${bar("الشبع", state.fullness, 100, "var(--green)")}${bar("الصحة", state.health, 100, "var(--blue)")}</div>
-    <dl class="d-stats">${stat("الفلوس", fmt(state.cash) + "$")}${stat("الاحترام", fmt(state.respect))}${stat("دراع", state.skill_arm)}${stat("عقل", state.skill_brain)}${stat("كاريزما", state.skill_charisma)}${stat("الكوبونات", state.coupons + "/" + state.max_coupons)}</dl>
+    <div class="d-me"><img class="avatar" src="${face(me.class, me.female)}" alt=""><div><button class="me-name" data-go="players" title="غيّر تأثير اسمك"><b>${nameTag(me.name, me.name_effect)}</b><small>مستوى ${state.level} · ${esc(levelName())} · ${me.class}</small></button><button class="mini explain-btn" data-explain="power">${icon("circle-help")} شرح أرقامك</button></div></div>
+    <div class="d-bars"><div ${tap("energy", "الطاقة")}><span>الطاقة</span>${energyBar()}<b class="num">${state.energy}/${fmt(tank())}</b></div>${bar("fullness", "الشبع", state.fullness, 100, "var(--green)")}${bar("health", "الصحة", state.health, 100, "var(--blue)")}</div>
+    <dl class="d-stats">${stat("cash", "الفلوس", fmt(state.cash) + "$")}${stat("respect", "الاحترام", fmt(state.respect))}${stat("arm", "دراع", state.skill_arm)}${stat("brain", "عقل", state.skill_brain)}${stat("charisma", "كاريزما", state.skill_charisma)}${stat("coupons", "الكوبونات", state.coupons > state.max_coupons ? fmt(state.coupons) : state.coupons + "/" + state.max_coupons)}</dl>
   </header>`;
+}
+
+/* ---------- "explain my numbers": our own rules in our own words. Keep in step with the server ---------- */
+const EXPLAIN = [
+  ["مهاراتك", [
+    ["power", "biceps-flexed", "قوة سرقتك", () => `دراعك + عقلك = <b class="num">${state.skill_arm + state.skill_brain}</b>. كل سرقة ليها قوة مطلوبة، وفرصتك = قوتك ÷ المطلوب (من 5% لـ 100%). علشان كده الرقم الأخضر جنب السرقة بيكبر كل ما تقوى.`],
+    ["arm", "dumbbell", "الدراع", () => "العضلات والجرأة. نص قوة سرقتك، وبيزيد نقطة مع بعض السرقات الناجحة. وبعدين هيبقى أهم حاجة في الخناقة، وهيتمرّن في الجيم."],
+    ["brain", "brain", "العقل", () => "التخطيط والهدوء. النص التاني من قوة سرقتك، وبيزيد نقطة مع بعض السرقات الناجحة. وهيتمرّن عند المعلّم لما التدريب يفتح."],
+    ["charisma", "sparkles", "الكاريزما", () => "كلمتك ومعارفك. لسه مش بتفرق في السرقة لوحدك. هتفرق لما الشلّة وسرقات الشلّة والقهوة تفتح: اللي كلمته مسموعة بيجمع ناس أكتر."],
+  ]],
+  ["أرقام تانية", [
+    ["energy", "zap", "الطاقة", () => `كل سرقة بتاخد طاقة. الوقت بيرجّع 5 كل 3 دقايق، والقهوة والمطعم بيملوا، بس كلهم لحد <b class="num">${state.max_energy}</b> بس. "شحن كامل" في صفحة السرقة بيوصلك لـ <b class="num">${fmt(tank())}</b> بفلوس اللعبة والكوبونات. الخط اللي على الشريط هو حد الـ ${state.max_energy}.`],
+    ["fullness", "soup", "الشبع", () => "كل أكلة أو مشروب بيزوّده، وبينزل نقطة كل دقيقتين. لو وصل 100 هتنام 5 دقايق ومتعرفش تسرق ولا تطلب. اللعبة بتنبّهك قبل الطلب اللي هينيّمك، و\"املا طاقتي\" بيقف لوحده قبل النوم."],
+    ["health", "heart-pulse", "الصحة", () => "دلوقتي مليانة على طول. لما الخناقات تفتح هتنزل لما حد يضربك، ولو خلصت هتروح المستشفى."],
+    ["cash", "banknote", "الفلوس", () => "بتيجي من السرقة. وبتتصرف على القهوة والمطعم، والكفالة، والشحن الكامل. ولما الخناقات تفتح هتبقى معرضة للسرقة، فالبنك هييجي قبلها."],
+    ["level", "trending-up", "المستوى", () => `كل مستوى محتاج عدد سرقات ناجحة **و** احترام مع بعض، والسيرفر بيطلّعك لوحده أول ما توصل. كل مستوى بيفتح حي جديد (السوق السودا في 2، والميناء في 3، والأبراج في 4، والصحرا في 5)، وبيزوّد أقصى كوبوناتك 20. شروط المستوى الجاي في الرئيسية وتحت السرقة.`.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")],
+    ["respect", "crown", "الاحترام", () => "اسمك في البلد. كل سرقة ناجحة بتديك نقطتين احترام على كل نقطة طاقة صرفتها فيها، والفشل مبيديش حاجة. الترتيب كله بالاحترام، وفي آخر الجولة بيتحسم."],
+    ["coupons", "ticket", "الكوبونات", () => `كل طلب في القهوة بكوبون، والشحن الكامل بكوبون لكل 100 طاقة. بتبدأ الجولة بـ 200، وبييجي كوبون كل 20 دقيقة (72 في اليوم الحقيقي) لحد <b class="num">${state.max_coupons}</b>. المطعم مبياخدش كوبونات.`],
+    ["day", "clock", "يوم اللعبة", () => `يوم اللعبة 6 ساعات، يعني 4 أيام لعبة في اليوم الحقيقي. الجولة دي <b class="num">${roundDays()}</b> يوم لعبة، والساعة فوق بتوقيت القاهرة للكل.`],
+  ]],
+];
+function explain(key) {
+  const box = document.createElement("div");
+  box.className = "ask";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-label", "شرح أرقامك");
+  box.innerHTML = `<div class="ex-card"><div class="ex-head"><b>شرح أرقامك</b><button class="round-btn" data-close aria-label="اقفل">${icon("x")}</button></div>
+    ${EXPLAIN.map(([title, rows]) => `<h4>${title}</h4>${rows.map(([k, ic, name, text]) => `<div class="ex-row${k === key ? " on" : ""}" id="ex-${k}">${icon(ic)}<div><b>${name}</b><p>${text()}</p></div></div>`).join("")}`).join("")}</div>`;
+  const close = () => box.remove();
+  box.onclick = (e) => { if (e.target === box || e.target.closest("[data-close]")) close(); };
+  box.onkeydown = (e) => { if (e.key === "Escape") close(); };
+  document.body.append(box);
+  drawIcons();
+  box.querySelector("[data-close]").focus();
+  box.querySelector(".ex-row.on")?.scrollIntoView({ block: "center" });
 }
 
 // on a phone the numbers scroll away, so a slim bar keeps energy, fullness and cash in sight
 function miniBar() {
   const meter = (ic, label, value, max, color) => `<div class="m-meter" aria-label="${label} ${value} من ${max}">${icon(ic)}<div class="bar"><i style="width:${(value / max) * 100}%;--c:${color}"></i></div><b class="num">${value}/${max}</b></div>`;
-  return `<div class="m-bar">${meter("zap", "الطاقة", state.energy, state.max_energy, "var(--lamp)")}${meter("soup", "الشبع", state.fullness, 100, "var(--green)")}<b class="num m-cash">${fmt(state.cash)}$</b></div>`;
+  return `<div class="m-bar"><div class="m-meter" aria-label="الطاقة ${state.energy} من ${tank()}">${icon("zap")}${energyBar()}<b class="num">${state.energy}/${fmt(tank())}</b></div>${meter("soup", "الشبع", state.fullness, 100, "var(--green)")}<b class="num m-cash">${fmt(state.cash)}$</b></div>`;
 }
 let hudWatch;
 function watchHud() {
@@ -233,12 +352,14 @@ function homeScreen() {
         ${card("rob", "district-towers", "السرقة", "30 عملية في 5 أحياء", "كل نجاح بيزوّد فلوسك واحترامك")}
         ${card("cafe", "scene-cafe", "القهوة", "الطاقة خلصت؟", "15 مشروب، كل طلب بكوبون")}
         ${card("food", "scene-elders", "المطعم", "أكلة تشحن أكتر", "15 أكلة بالفلوس، بس بتشبّع")}
-        ${card("rank", "scene-city", "الجولة", `يوم ${roundDay()} من 21`, "في الآخر الترتيب بيتحسم")}
+        ${card("rank", "scene-city", "الجولة", `يوم ${roundDay()} من ${roundDays()}`, "في الآخر الترتيب بيتحسم")}
       </div>
     </article>
     <aside class="side">
-      <button class="go-rob" data-go="rob" ${best ? `data-quick="${best.id}"` : ""}><span>روح اسرق</span><small>${best ? `${esc(best.name)} · فرصتك ${chanceOf(best)}% · طاقتك ${state.energy}/${state.max_energy}` : "شوف العمليات اللي تناسب طاقتك"}</small></button>
+      ${mentorCard()}
+      <button class="go-rob" data-go="rob" ${best ? `data-quick="${best.id}"` : ""}><span>روح اسرق</span><small>${best ? `${esc(best.name)} · فرصتك ${chanceOf(best)}% · طاقتك ${state.energy}` : "شوف العمليات اللي تناسب طاقتك"}</small></button>
       <div class="d-panel"><h4>أول 3 <small>بالاحترام</small></h4>${ranks.slice(0, 3).map(rankRow).join("") || '<p class="dim">لسه مفيش لاعيبة.</p>'}</div>
+      ${levelPanel()}
       <div class="d-panel"><h4>لسه جاي</h4><p class="dim">التدريب، والبنك، والعيادة، والورشة، والشلّة. المربعات المقفولة فوق هتفتح مرحلة ورا مرحلة.</p></div>
     </aside></div>`;
 }
@@ -268,33 +389,59 @@ function resultCard() {
 /* ---------- the robbery picker, as approved in the prototype ---------- */
 const average = (o) => o.power * o.energy * 3;
 const FILTERS = [["all", "الكل"], ["can", "تقدر عليها دلوقتي"], ["sure", "مضمونة"], ...Object.entries(DISTRICTS)];
+// open robberies first (best chance on top), then the locked ones by the level that opens them
 const filtered = () => ops
-  .filter((o) => filter === "all" || (filter === "can" ? o.energy <= state.energy : filter === "sure" ? chanceOf(o) >= 100 : o.district === filter))
-  .sort((a, b) => chanceOf(b) - chanceOf(a) || average(b) - average(a));
+  .filter((o) => filter === "all" || (filter === "can" ? isOpen(o) && o.energy <= state.energy : filter === "sure" ? isOpen(o) && chanceOf(o) >= 100 : o.district === filter))
+  .sort((a, b) => isOpen(b) - isOpen(a) || (isOpen(a) ? chanceOf(b) - chanceOf(a) || average(b) - average(a) : a.min_level - b.min_level || a.power - b.power));
 function opLine(o, starred) {
   const c = chanceOf(o);
-  return `<span class="chance" style="--c:${chanceColor(c)}">فرصتك ${c}%</span><span class="op-text"><b>${starred ? "★ " : ""}${esc(o.name)}</b>
+  const chip = isOpen(o) ? `<span class="chance" style="--c:${chanceColor(c)}">فرصتك ${c}%</span>` : `<span class="chance locked">${icon("lock")} مستوى ${o.min_level}</span>`;
+  return `${chip}<span class="op-text"><b>${starred ? "★ " : ""}${esc(o.name)}</b>
     <small><span style="color:${DISTRICT_COLOR[o.district]}">${DISTRICTS[o.district]}</span> · ${icon("zap")} ${o.energy} · ${icon("biceps-flexed")} ${o.power} · حوالي ${fmt(average(o))}$</small></span>`;
+}
+
+// the full refill: up to the tank, for game money and coupons, priced on what is missing
+function refillButton() {
+  const p = refillPlan(), full = state.energy >= tank();
+  const why = full ? "طاقتك على الآخر" : state.coupons < 1 ? "محتاج كوبون (كوبون لكل 100 طاقة)" : !p.fill ? "فلوسك مش كفاية" : "";
+  return `<button class="refill" data-refill ${why ? "disabled" : ""}>${icon("zap")}<span><b>شحن كامل لحد ${fmt(tank())}</b>
+    <small>${why || `+${fmt(p.fill)} طاقة · ${fmt(p.cost)}$ · ${count(p.coupons, "كوبون", "كوبونات")}`}</small></span></button>`;
+}
+async function fullRefill() {
+  const p = refillPlan();
+  if (busy || !p.fill) return;
+  const short = p.fill < tank() - state.energy ? `<p>الكوبونات أو الفلوس مش مكفية للآخر، فهتوصل لـ ${fmt(state.energy + p.fill)} بس.</p>` : "";
+  if (!(await ask("شحن كامل", `<p>هتدفع <b class="num">${fmt(p.cost)}$</b> و<b class="num">${count(p.coupons, "كوبون", "كوبونات")}</b>، وطاقتك هتبقى <b class="num">${fmt(state.energy + p.fill)}</b>.</p>${short}`, "اشحن", "لأ"))) return;
+  await act(async () => { const r = await api.fullRefill(); state = r.state; sfx("cash"); toast(`+${fmt(r.energy)} طاقة`); });
 }
 
 function robScreen() {
   const list = filtered();
-  const sure = ops.filter((o) => chanceOf(o) >= 100 && o.energy <= state.energy).sort((a, b) => average(b) - average(a))[0];
-  const op = list.find((o) => o.id === chosen) || list.find((o) => o === sure) || list[0];
+  const sure = ops.filter((o) => isOpen(o) && chanceOf(o) >= 100 && o.energy <= state.energy).sort((a, b) => average(b) - average(a))[0];
+  const open = list.filter(isOpen);
+  const op = open.find((o) => o.id === chosen) || open.find((o) => o === sure) || open[0];
   const times = op ? Math.floor(state.energy / op.energy) : 0;
   const art = ["all", "can", "sure"].includes(filter) ? "district-" + (op?.district || "hara") : "district-" + filter;
+  const lockedHere = !op && list.length ? `<p class="hint">${icon("lock")} ${DISTRICTS[filter] || "السرقات دي"} بيتفتح في مستوى ${list[0].min_level}. كمّل سرقات في الأحياء المفتوحة.</p>
+    <div class="pick-list">${list.map((o) => `<button disabled>${opLine(o)}</button>`).join("")}</div>` : "";
   const picker = op ? `
     <button class="pick${listOpen ? " open" : ""}" data-open aria-expanded="${listOpen}">${opLine(op, op === sure)}<i class="arrow">${listOpen ? "▲" : "▼"}</i></button>
-    ${listOpen ? `<div class="pick-list">${list.map((o) => `<button data-pick="${o.id}" class="${o.id === op.id ? "on" : ""}">${opLine(o, o === sure)}</button>`).join("")}</div>` : ""}
+    ${listOpen ? `<div class="pick-list">${list.map((o) => isOpen(o) ? `<button data-pick="${o.id}" class="${o.id === op.id ? "on" : ""}">${opLine(o, o === sure)}</button>` : `<button disabled>${opLine(o)}</button>`).join("")}</div>` : ""}
     <label class="use-all"><input type="checkbox" id="use-all" ${useAll ? "checked" : ""}> استخدم كل الطاقة</label>
     <button class="big rob-go" data-rob="${op.id}" ${times ? "" : "disabled"}>${!times ? "الطاقة مش كفاية" : useAll && times > 1 ? `اسرق ×${times}` : "اسرق"}</button>`
-    : '<p class="dim">مفيش سرقات بالفلتر ده دلوقتي.</p>';
-  return page(art, "venetian-mask", "30 سرقة في بلد المعلّمين", "اختار السرقة", `طاقتك <b class="num">${state.energy}/${state.max_energy}</b> · قوة سرقتك <b class="num">${state.skill_arm + state.skill_brain}</b>`,
+    : lockedHere || '<p class="dim">مفيش سرقات بالفلتر ده دلوقتي.</p>';
+  return page(art, "venetian-mask", "30 سرقة في بلد المعلّمين", "اختار السرقة", `طاقتك <b class="num">${state.energy}/${fmt(tank())}</b> · قوة سرقتك <b class="num">${state.skill_arm + state.skill_brain}</b>`,
     `<div class="g-tabs">${FILTERS.map(([k, v]) => `<button data-filter="${k}" class="${filter === k ? "on" : ""}">${v}</button>`).join("")}</div>
+     ${refillButton()}
      ${resultCard()}
+     ${mentorCard(true)}
      <div class="d-panel">${picker}</div>
-     <div class="d-panel"><h4>أحياء البلد <small>كل حي ليه سرقاته</small></h4>
-       <div class="dists">${Object.entries(DISTRICTS).map(([k, v]) => `<button class="dist${filter === k ? " on" : ""}" data-filter="${k}" style="--c:${DISTRICT_COLOR[k]}"><img src="art/district-${k}.jpg" alt=""><b>${v}</b><small>${RISK[k]} · ${ops.filter((o) => o.district === k).length} سرقات</small></button>`).join("")}</div></div>`);
+     ${levelPanel(true)}
+     <div class="d-panel"><h4>أحياء البلد <small>كل حي بيتفتح بمستوى</small></h4>
+       <div class="dists">${Object.entries(DISTRICTS).map(([k, v]) => {
+         const need = DISTRICT_LEVEL(k), shut = state.level < need;
+         return `<button class="dist${filter === k ? " on" : ""}${shut ? " locked" : ""}" data-filter="${k}" style="--c:${DISTRICT_COLOR[k]}"><img src="art/district-${k}.jpg" alt=""><b>${shut ? icon("lock") + " " : ""}${v}</b><small>${shut ? `بيتفتح في مستوى ${need}` : `${RISK[k]} · ${ops.filter((o) => o.district === k).length} سرقات`}</small></button>`;
+       }).join("")}</div></div>`);
 }
 
 const makesSleepy = (m) => state.fullness + m.fill >= 100;
@@ -305,15 +452,16 @@ function sleepHint(venue) {
   return `<div class="hint">الشبع عالي (${state.fullness}/100): ${what} 5 دقايق.</div>`;
 }
 
-// a small yes/no box, so nobody falls asleep by a stray tap
-function confirmSleep(name) {
+// a small yes/no box, so nothing that costs or puts you to sleep happens by a stray tap. `text` is trusted HTML
+const confirmSleep = (name) => ask(esc(name), "<p>الطلب ده هيكمّل الشبع: هتنام 5 دقايق، ومفيش سرقة ولا طلبات لحد الصحيان.</p>", "اطلب ونام", "لأ، بعدين");
+function ask(title, text, yes, no) {
   return new Promise((done) => {
     const box = document.createElement("div");
     box.className = "ask";
     box.setAttribute("role", "alertdialog");
-    box.setAttribute("aria-label", "تأكيد الطلب");
-    box.innerHTML = `<div class="ask-card"><b>${esc(name)}</b><p>الطلب ده هيكمّل الشبع: هتنام 5 دقايق، ومفيش سرقة ولا طلبات لحد الصحيان.</p>
-      <button class="big" data-yes>اطلب ونام</button><button class="big alt" data-no>لأ، بعدين</button></div>`;
+    box.setAttribute("aria-label", "تأكيد");
+    box.innerHTML = `<div class="ask-card"><b>${title}</b>${text}
+      <button class="big" data-yes>${yes}</button><button class="big alt" data-no>${no}</button></div>`;
     const close = (answer) => { box.remove(); done(answer); };
     box.onclick = (e) => { if (e.target === box || e.target.closest("[data-no]")) close(false); else if (e.target.closest("[data-yes]")) close(true); };
     box.onkeydown = (e) => { if (e.key === "Escape") close(false); };
@@ -331,15 +479,38 @@ async function orderItem(id) {
 
 function menuScreen(venue) {
   const cafe = venue === "cafe", full = state.energy >= state.max_energy;
-  const why = full ? "طاقتك مليانة دلوقتي." : cafe && state.coupons < 1 ? "خلصت كوبوناتك. بييجي 10 كل ساعة، أو روح المطعم." : "";
+  const why = full ? "طاقتك مليانة دلوقتي." : cafe && state.coupons < 1 ? "خلصت كوبوناتك. بييجي كوبون كل 20 دقيقة، أو روح المطعم." : "";
   return page(cafe ? "scene-cafe" : "scene-elders", cafe ? "coffee" : "soup", cafe ? "الحارة القديمة" : "عربية وقعدة",
     cafe ? "القهوة" : "المطعم", cafe ? "كل طلب بكوبون" : "بالفلوس بس، وبيشبّع أكتر",
     `<p class="dim">لو الشبع وصل 100 هتنام 5 دقايق.</p>
      ${why ? `<div class="hint">${why}</div>` : sleepHint(venue)}
+     ${fillButton(venue)}
      <div class="list">${menu.filter((m) => m.venue === venue).map((m) => {
-       const off = full || state.cash < m.price || (cafe && state.coupons < 1), warn = state.fullness + m.fill >= 100;
-       return `<button class="op" data-order="${m.id}" ${off ? "disabled" : ""}><div><b>${esc(m.name)} <em>${esc(m.note)}</em></b><small>+${m.energy} طاقة · شبع +${m.fill} · ${fmt(m.price)}$${warn ? ' · <span class="sleepy">هتنام بعدها</span>' : ""}</small></div><span class="go">اطلب</span></button>`;
+       const off = full || state.cash < m.price || (cafe && state.coupons < 1), warn = state.fullness + m.fill >= 100, fav = favOf(venue) === m.id;
+       return `<div class="op-row"><button class="star${fav ? " on" : ""}" data-fav="${m.id}" data-venue="${venue}" aria-pressed="${fav}" aria-label="${fav ? "شيل" : "خلّي"} ${esc(m.name)} ${fav ? "من" : ""} المفضل">${fav ? "★" : "☆"}</button>
+         <button class="op" data-order="${m.id}" ${off ? "disabled" : ""}><div><b>${esc(m.name)} <em>${esc(m.note)}</em></b><small>+${m.energy} طاقة · شبع +${m.fill} · ${fmt(m.price)}$${warn ? ' · <span class="sleepy">هتنام بعدها</span>' : ""}</small></div><span class="go">اطلب</span></button></div>`;
      }).join("")}</div>`);
+}
+
+// "fill me up": the favourite item (starred, remembered on this device) again and again up to the normal limit
+const favOf = (venue) => { try { return Number(localStorage.getItem("capo-fav-" + venue)) || 0; } catch { return 0; } };
+const setFav = (venue, id) => { try { localStorage.setItem("capo-fav-" + venue, favOf(venue) === id ? "" : id); } catch { /* private window */ } };
+function fillButton(venue) {
+  const m = menu.find((x) => x.id === favOf(venue) && x.venue === venue);
+  if (!m) return `<div class="hint">دوس ☆ جنب صنفك المفضل، ويظهرلك زرار "املا طاقتي" يطلبه كذا مرة لحد ${state.max_energy} طاقة من غير ما تنام.</div>`;
+  const p = fillPlan(m);
+  const why = state.energy >= state.max_energy ? `طاقتك مليانة (${state.max_energy})` : !p.times ? (state.fullness + m.fill >= 100 ? "الشبع عالي، الصنف ده هينيّمك" : state.cash < m.price ? "فلوسك مش كفاية" : "خلصت كوبوناتك") : "";
+  return `<button class="refill" data-fill="${m.id}" ${why ? "disabled" : ""}>${icon("zap")}<span><b>املا طاقتي بـ ${esc(m.name)}</b>
+    <small>${why || `×${p.times} · ${fmt(p.cost)}$${p.coupons ? ` · ${count(p.coupons, "كوبون", "كوبونات")}` : ""} · طاقتك هتبقى ${p.energy} والشبع ${p.fullness}`}</small></span></button>`;
+}
+async function fillUp(id) {
+  const m = menu.find((x) => x.id === id);
+  if (busy || !m) return;
+  const p = fillPlan(m);
+  if (!p.times) return;
+  const short = p.energy < state.max_energy ? `<p>مش هتوصل لـ ${state.max_energy}، علشان ${p.fullness + m.fill >= 100 ? "الشبع هيوصل للنوم" : "الفلوس أو الكوبونات مش مكفية"}.</p>` : "";
+  if (!(await ask(`املا طاقتي بـ ${esc(m.name)}`, `<p>هتطلب <b class="num">${count(p.times, "مرة", "مرات")}</b> بـ <b class="num">${fmt(p.cost)}$</b>${p.coupons ? ` و<b class="num">${count(p.coupons, "كوبون", "كوبونات")}</b>` : ""}. طاقتك هتبقى <b class="num">${p.energy}</b> والشبع <b class="num">${p.fullness}</b>.</p>${short}`, "اطلب", "لأ"))) return;
+  await act(async () => { const r = await api.fillUp(id); state = r.state; sfx("join"); toast(`بالهنا والشفا ×${r.times}`); });
 }
 
 function rankRow(r, i) {
@@ -347,7 +518,7 @@ function rankRow(r, i) {
 }
 
 function rankScreen() {
-  return page("scene-elders", "trophy", `الجولة الأولى · يوم ${roundDay()} من 21`, "الترتيب", "مين الكبير في البلد النهارده",
+  return page("scene-elders", "trophy", `الجولة الأولى · يوم ${roundDay()} من ${roundDays()}`, "الترتيب", "مين الكبير في البلد النهارده",
     `<div class="list one">${ranks.map(rankRow).join("") || '<p class="dim">لسه مفيش لاعيبة.</p>'}</div><button class="mini" data-go="rank">حدّث الترتيب</button>`);
 }
 
@@ -398,7 +569,11 @@ function wire() {
   on("[data-sound]", () => { toggleSound(); sfx("join"); render(); });
   on("[data-cls]", (d) => { picked.cls = d.cls; render(); });
   on("[data-sex]", (d) => { picked.female = d.sex === "f"; render(); });
-  on("[data-go]", (d) => (d.quick ? rob(Number(d.quick)) : go(d.go)));
+  on("[data-go]", (d) => {
+    if (d.missionOp) { chosen = Number(d.missionOp); filter = "all"; listOpen = false; remember(); }
+    return d.quick ? rob(Number(d.quick)) : go(d.go);
+  });
+  on("[data-claim]", (d) => claim(Number(d.claim)));
   on("[data-soon]", (d) => toast(d.soon + ": لسه بنبنيه، قريب."));
   on("[data-filter]", (d) => { filter = d.filter; listOpen = false; last = null; render(); });
   on("[data-open]", () => { listOpen = !listOpen; render(); root.querySelector(".pick-list .on")?.scrollIntoView({ block: "nearest" }); });
@@ -414,6 +589,11 @@ function wire() {
   }));
   on("[data-rob]", (d) => rob(Number(d.rob), useAll));
   on("[data-order]", (d) => orderItem(Number(d.order)));
+  on("[data-fav]", (d) => { setFav(d.venue, Number(d.fav)); render(); });
+  on("[data-fill]", (d) => fillUp(Number(d.fill)));
+  on("[data-refill]", () => fullRefill());
+  on("[data-explain]", (d) => explain(d.explain));
+  root.querySelectorAll("[data-explain][role=button]").forEach((el) => (el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); explain(el.dataset.explain); } }));
   on("[data-bail]", () => act(async () => { state = await api.bail(); last = null; sfx("cash"); toast("خرجت من الحجز"); }));
 
   const mail = document.getElementById("mail");
@@ -446,6 +626,7 @@ function wire() {
 let ticks = 0;
 setInterval(async () => {
   let ended = false;
+  root.querySelectorAll("[data-clock]").forEach((el) => (el.textContent = timeNow()));
   root.querySelectorAll("[data-until]").forEach((el) => {
     const s = left(el.dataset.until);
     el.textContent = clock(s);
