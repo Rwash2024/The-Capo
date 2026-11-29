@@ -80,7 +80,11 @@ function fillPlan(m) {
 }
 // levels come from the server: each needs successful robberies AND respect, and opens a district
 let levels = [];
-const isOpen = (o) => state.level >= (o.min_level || 1);
+// a robbery opens with the level (respect) and, for the biggest ones, on a day of the round
+const levelOk = (o) => state.level >= (o.min_level || 1);
+const dayOk = (o) => roundDay() >= (o.from_day || 1);
+const isOpen = (o) => levelOk(o) && dayOk(o);
+const lockText = (o) => (!levelOk(o) ? `مستوى ${o.min_level}` : `يوم ${o.from_day}`);
 const levelName = (n = state.level) => levels.find((l) => l.level === n)?.name || "";
 const nextLevel = () => levels.find((l) => l.level === state.level + 1);
 const DISTRICT_LEVEL = (k) => Math.min(...allOps.filter((o) => o.district === k && !o.special).map((o) => o.min_level || 1), levels.length || 5);
@@ -91,7 +95,7 @@ function levelPanel(compact = false) {
   const newDistricts = n ? Object.keys(DISTRICTS).filter((k) => DISTRICT_LEVEL(k) === n.level).map((k) => DISTRICTS[k]) : [];
   const row = (label, have, need) => `<div class="lv-row"><span>${label}</span><div class="bar"><i style="width:${Math.min(100, (have / need) * 100)}%;--c:${have >= need ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${fmt(Math.min(have, need))}/${fmt(need)}</b></div>`;
   return `<div class="d-panel lv-panel"><h4>مستوى ${state.level} · ${esc(levelName())} <small>${n ? `الجاي: ${esc(n.name)}` : "آخر مستوى متاح دلوقتي"}</small></h4>
-    ${n ? row("سرقات ناجحة", state.rob_wins || 0, n.wins) + row("احترام", state.respect, n.respect)
+    ${n ? (n.wins ? row("سرقات ناجحة", state.rob_wins || 0, n.wins) : "") + row("احترام", state.respect, n.respect)
       + `<p class="dim lv-opens">${opens.length ? `${icon("lock-open")} في مستوى ${n.level} بتتفتح: <b>${opens.map(esc).join(" و")}</b>${newDistricts.length ? ` (وبيتفتح ${newDistricts.join(" و")})` : ""}.` : ""}${compact ? "" : " وأقصى كوبوناتك بيزيد 20."}</p>`
       : '<p class="dim">وصلت آخر مستوى. انت الكابو.</p>'}</div>`;
 }
@@ -304,7 +308,7 @@ const EXPLAIN = [
     ["fullness", "soup", "الشبع", () => "كل أكلة أو مشروب بيزوّده، وبينزل نقطة كل دقيقتين. لو وصل 100 هتنام 5 دقايق ومتعرفش تسرق ولا تطلب. اللعبة بتنبّهك قبل الطلب اللي هينيّمك، و\"املا طاقتي\" بيقف لوحده قبل النوم."],
     ["health", "heart-pulse", "الصحة", () => "دلوقتي مليانة على طول. لما الخناقات تفتح هتنزل لما حد يضربك، ولو خلصت هتروح المستشفى."],
     ["cash", "banknote", "الفلوس", () => "بتيجي من السرقة. وبتتصرف على القهوة والمطعم، والكفالة، والشحن الكامل. ولما الخناقات تفتح هتبقى معرضة للسرقة، فالبنك هييجي قبلها."],
-    ["level", "trending-up", "المستوى", () => `كل مستوى محتاج عدد سرقات ناجحة **و** احترام مع بعض، والسيرفر بيطلّعك لوحده أول ما توصل. فيه 15 مستوى، وكل مستوى بيفتح سرقة أو اتنين أصعب من اللي قبلها، والحي بيتفتح مع أول سرقة فيه (السوق السودا في 2، والميناء في 3، والأبراج في 5، والصحرا في 6). وكل مستوى بيزوّد أقصى كوبوناتك 20. شروط المستوى الجاي في الرئيسية وتحت السرقة.`.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")],
+    ["level", "trending-up", "المستوى", () => `المستوى **بالاحترام بس**: أول ما احترامك يوصل لرقم المستوى الجاي، السيرفر بيطلّعك لوحده. فيه 15 مستوى، وكل مستوى بيفتح 3 سرقات أصعب وبتكسّب أكتر، وأكبر السرقات كمان بتستنى يوم معيّن في الجولة. والحي بيتفتح مع أول سرقة فيه (السوق السودا في 2، والميناء في 3، والأبراج في 5، والصحرا في 6). وكل مستوى بيزوّد أقصى كوبوناتك 20. شروط المستوى الجاي في الرئيسية وتحت السرقة.`.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")],
     ["respect", "crown", "الاحترام", () => "اسمك في البلد. كل سرقة ناجحة بتديك نقطتين احترام على كل نقطة طاقة صرفتها فيها، والفشل مبيديش حاجة. الترتيب كله بالاحترام، وفي آخر الجولة بيتحسم."],
     ["coupons", "ticket", "الكوبونات", () => `كل طلب في القهوة بكوبون، والشحن الكامل بكوبون لكل 100 طاقة. بتبدأ الجولة بـ 200، وبييجي كوبون كل 20 دقيقة (72 في اليوم الحقيقي) لحد <b class="num">${state.max_coupons}</b>. المطعم مبياخدش كوبونات.`],
     ["day", "clock", "يوم اللعبة", () => `كل يوم لعبة ليه خبر في الجريدة: "حملة" (أصعب وبيكسّب أكتر)، أو "موسم"، أو "سوق نايم"، أو "عفو عام" (حجز أقصر)، أو "قعدة حلوة" (القهوة والمطعم أرخص). وفي أيام فيها <b>"صيدة النهارده"</b>: سرقة خاصة بمكسب ×2 ليوم واحد بس. وآخر 8 أيام في الجولة كل سرقة بـ +50%. يوم اللعبة 6 ساعات، يعني 4 أيام لعبة في اليوم الحقيقي. الجولة دي <b class="num">${roundDays()}</b> يوم لعبة، والساعة فوق بتوقيت القاهرة للكل.`],
@@ -377,7 +381,7 @@ function homeScreen() {
       ${dayNews()}
       <div class="nc-grid">
         ${card("rank", "scene-elders", "الترتيب", top ? `الأول دلوقتي: ${esc(top.name)}` : "لسه مفيش ترتيب", top ? `${fmt(top.respect)} احترام · في الترتيب ${ranks.length} ${ranks.length > 2 && ranks.length <= 10 ? "لاعيبة" : "لاعب"}` : "أول سرقة ناجحة بتحطك فيه", " wide shine")}
-        ${card("rob", "district-towers", "السرقة", "30 عملية في 5 أحياء", "كل نجاح بيزوّد فلوسك واحترامك")}
+        ${card("rob", "district-towers", "السرقة", `${allOps.filter((o) => !o.special).length} سرقة في 5 أحياء`, "كل نجاح بيزوّد فلوسك واحترامك")}
         ${card("cafe", "scene-cafe", "القهوة", "الطاقة خلصت؟", "15 مشروب، كل طلب بكوبون")}
         ${card("food", "scene-elders", "المطعم", "أكلة تشحن أكتر", "15 أكلة بالفلوس، بس بتشبّع")}
         ${card("rank", "scene-city", "الجولة", `يوم ${roundDay()} من ${roundDays()}`, "في الآخر الترتيب بيتحسم")}
@@ -425,7 +429,7 @@ const filtered = () => ops
   .sort((a, b) => isOpen(b) - isOpen(a) || (isOpen(a) ? chanceOf(b) - chanceOf(a) || average(b) - average(a) : a.min_level - b.min_level || a.power - b.power));
 function opLine(o, starred) {
   const c = chanceOf(o);
-  const chip = isOpen(o) ? `<span class="chance" style="--c:${chanceColor(c)}">فرصتك ${c}%</span>` : `<span class="chance locked">${icon("lock")} مستوى ${o.min_level}</span>`;
+  const chip = isOpen(o) ? `<span class="chance" style="--c:${chanceColor(c)}">فرصتك ${c}%</span>` : `<span class="chance locked">${icon("lock")} ${lockText(o)}</span>`;
   return `${chip}<span class="op-text"><b>${starred ? "★ " : ""}${esc(o.name)}${o.special ? ` <em class="catch-tag">صيدة النهارده ×2</em>` : ""}</b>
     <small><span style="color:${DISTRICT_COLOR[o.district]}">${DISTRICTS[o.district]}</span> · ${icon("zap")} ${o.energy} · ${icon("biceps-flexed")} ${o.power} · حوالي ${fmt(average(o))}$</small></span>`;
 }
@@ -452,7 +456,7 @@ function robScreen() {
   const op = open.find((o) => o.id === chosen) || open.find((o) => o === sure) || open[0];
   const times = op ? Math.floor(state.energy / op.energy) : 0;
   const art = ["all", "can", "sure"].includes(filter) ? "district-" + (op?.district || "hara") : "district-" + filter;
-  const lockedHere = !op && list.length ? `<p class="hint">${icon("lock")} ${DISTRICTS[filter] || "السرقات دي"} بيتفتح في مستوى ${list[0].min_level}. كمّل سرقات في الأحياء المفتوحة.</p>
+  const lockedHere = !op && list.length ? `<p class="hint">${icon("lock")} ${DISTRICTS[filter] || "السرقات دي"} بيتفتح في ${lockText(list[0])}. كمّل سرقات في الأحياء المفتوحة.</p>
     <div class="pick-list">${list.map((o) => `<button disabled>${opLine(o)}</button>`).join("")}</div>` : "";
   const picker = op ? `
     <button class="pick${listOpen ? " open" : ""}" data-open aria-expanded="${listOpen}">${opLine(op, op === sure)}<i class="arrow">${listOpen ? "▲" : "▼"}</i></button>
@@ -460,7 +464,7 @@ function robScreen() {
     <label class="use-all"><input type="checkbox" id="use-all" ${useAll ? "checked" : ""}> استخدم كل الطاقة</label>
     <button class="big rob-go" data-rob="${op.id}" ${times ? "" : "disabled"}>${!times ? "الطاقة مش كفاية" : useAll && times > 1 ? `اسرق ×${times}` : "اسرق"}</button>`
     : lockedHere || '<p class="dim">مفيش سرقات بالفلتر ده دلوقتي.</p>';
-  return page(art, "venetian-mask", "30 سرقة في بلد المعلّمين", "اختار السرقة", `طاقتك <b class="num">${state.energy}/${fmt(tank())}</b> · قوة سرقتك <b class="num">${state.skill_arm + state.skill_brain}</b>`,
+  return page(art, "venetian-mask", `${allOps.filter((o) => !o.special).length} سرقة في بلد المعلّمين`, "اختار السرقة", `طاقتك <b class="num">${state.energy}/${fmt(tank())}</b> · قوة سرقتك <b class="num">${state.skill_arm + state.skill_brain}</b>`,
     `<div class="g-tabs">${FILTERS.map(([k, v]) => `<button data-filter="${k}" class="${filter === k ? "on" : ""}">${v}</button>`).join("")}</div>
      ${ev().kind !== "normal" ? `<div class="hint">${icon("newspaper")} <b>${esc(ev().name)}:</b> ${esc(ev().note)}</div>` : ""}
      ${refillButton()}
@@ -577,8 +581,9 @@ const GUIDE = [
   ["ticket", "الكوبونات", () => `<p>كل طلب في <b>القهوة</b> بكوبون (المطعم لأ)، والشحن الكامل بكوبون لكل 100 طاقة. بتبدأ بـ <b>200</b>، وبييجي كوبون كل <b>20 دقيقة</b> لحد ${state.max_coupons}، وبتكسب كوبونات من المعلّم ومهام اليوم.</p>`],
   ["venetian-mask", "السرقة والحجز", () => `<p>جنب كل سرقة <b>"فرصتك %"</b>: الأخضر مضمون تقريبًا، والأحمر خطر. فرصتك = (دراع + عقل) ÷ القوة المطلوبة، فكل ما تنجح وتقوى الأرقام بتخضرّ.</p>
       <p>لو السرقة فشلت ممكن <b>تتحجز</b> في القسم دقايق على قد السرقة. تقدر تستنى أو تدفع <b>كفالة</b> بفلوس اللعبة (بتقل مع الوقت). وأول 3 أيام انت جديد ومبتتحجزش.</p>`],
-  ["trending-up", "المستويات والأحياء", () => `<p>كل مستوى محتاج <b>سرقات ناجحة واحترام</b> مع بعض، والترقية أوتوماتيك. اللعبة مراحل: بتبدأ بـ 3 سرقات سهلة في الحارة، و<b>كل مستوى بيفتحلك سرقة أو اتنين أصعب وبيكسّبوا أكتر</b>، لحد مستوى 15 "الكابو". الأحياء بتتفتح مع أول سرقة فيها: السوق السودا في 2، والميناء في 3، والأبراج في 5، والصحرا في 6.</p>
-      <p>السرقة المقفولة بتبان في آخر القايمة بقفل ومستواها، والحي المقفول بيبان رمادي. وتحت السرقة بتلاقي إيه اللي هيتفتح في المستوى الجاي.</p>`],
+  ["trending-up", "الاحترام والمستويات", () => `<p><b>الاحترام هو أهم حاجة في البلد</b>: هو اللي بيحدد مستواك، ومستواك هو اللي بيحدد السرقات اللي تقدر عليها، وبيه الترتيب. والترقية أوتوماتيك أول ما احترامك يوصل للرقم.</p>
+      <p>اللعبة مراحل: فيها ${allOps.filter((o) => !o.special).length} سرقة. بتبدأ بـ 3 سرقات سهلة في الحارة، و<b>كل مستوى بيفتحلك 3 سرقات أصعب وبيكسّبوا أكتر</b>، لحد مستوى 15 "الكابو". وأكبر السرقات كمان بتستنى <b>يوم معيّن في الجولة</b> (من يوم 15 لحد يوم 55). الأحياء بتتفتح مع أول سرقة فيها: السوق السودا في 2، والميناء في 3، والأبراج في 5، والصحرا في 6.</p>
+      <p>السرقة المقفولة بتبان في آخر القايمة بقفل ومستواها أو يومها، والحي المقفول بيبان رمادي. وتحت السرقة بتلاقي إيه اللي هيتفتح في المستوى الجاي.</p>`],
   ["newspaper", "يوم اللعبة والجريدة", () => `<p>يوم اللعبة <b>6 ساعات</b>، والجولة ${roundDays()} يوم لعبة. كل يوم ليه <b>خبر</b> في أول الجريدة بيغيّر اللعب: "حملة" (أصعب وبيكسّب أكتر)، و"موسم"، و"سوق نايم"، و"عفو عام"، و"قعدة حلوة" (القهوة أرخص).</p>
       <p>وفي أيام فيها <b>"صيدة النهارده"</b>: سرقة خاصة بمكسب ×2 ليوم واحد بس. وآخر 8 أيام في الجولة كل سرقة بـ +50%.</p>`],
   ["list-checks", "المعلّم ومهام اليوم", () => `<p><b>المعلّم سيد</b> بيديك حكاية على أجزاء في أول 3 مستويات: كل جزء هدف وجايزة، و"روح نفّذ" بيوديك للمكان.</p>
