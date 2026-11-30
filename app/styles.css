@@ -340,6 +340,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 @keyframes inUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes inPulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--brass) 50%,transparent)}50%{box-shadow:0 0 0 12px transparent}}
 .captain{width:100%;aspect-ratio:4/3;object-fit:cover;object-position:50% 20%;border-radius:12px;border:1px solid var(--brass)}
+.captain-card{flex-direction:row;align-items:flex-start;gap:12px;border-color:var(--brass)}
+.captain-card>img{width:104px;height:132px;flex:none;object-fit:cover;object-position:45% 20%;border-radius:10px}
+.captain-card>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}.captain-card .say{font-size:14px;line-height:1.75}.captain-card .say b{color:var(--lamp)}
 .docked{border-color:var(--green)}.ship-wants{font-size:18px}.ship-wants b{color:var(--lamp)}.ship-wants svg,.log-row svg{width:16px;height:16px;vertical-align:-2px}
 /* a place that holds other places */
 .hub h2{display:flex;align-items:center;gap:8px;color:var(--lamp);margin:6px 0 12px}

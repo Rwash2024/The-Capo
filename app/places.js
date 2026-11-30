@@ -107,9 +107,14 @@ export function createPlaces(g) {
           <button class="big" data-sell-good="${quay.now}" ${m?.can_sell ? "" : "disabled"}>${m?.can_sell ? `بيع الكل · ${fmt(m.sell * m.qty)}$` : m?.qty ? "اشتريتها النهارده: البيع من بكرة" : "مفيش حاجة تبيعها"}</button></div>`
       : `<div class="d-panel center-box"><p>${icon("anchor")} الرصيف فاضي دلوقتي</p>${next ? `<small class="dim">أقرب مركب بعد ${until(next.day)}</small>` : ""}</div>`;
     const rows = quay.next.map((n) => `<div class="log-row"><span>${icon("ship")} يوم <b class="num">${n.day}</b> · ${n.good_id ? `عايز <b>${esc(goodName(n.good_id))}</b>` : "عايز إيه؟ محدش يعرف"}</span><small>بعد ${until(n.day)}</small></div>`).join("");
+    // the captain is always there; what he says changes once his tip is paid for. His lines are our own
     const poor = next && S().cash < quay.tip_price;
-    const tip = !next ? "" : next.good_id ? '<p class="dim">القبطان قالك على المركب الجاي. اشتري البضاعة وهي رخيصة قبل ما يوصل.</p>'
-      : `<img class="captain" src="art/scene-captain.jpg" alt="القبطان"><button class="refill" data-tip ${poor ? "disabled" : ""}>${icon("message-circle-question")}<span><b>معلومة من القبطان</b><small>${fmt(quay.tip_price)}$ · تعرف المركب الجاي عايز إيه${poor ? " · فلوسك مش كفاية" : ""}</small></span></button>`;
+    const say = !next ? "خلاص، مفيش مراكب تانية الجولة دي."
+      : next.good_id ? `اسمعها ومتقولش إني قلت: مركب يوم <b class="num">${next.day}</b> هيشتري <b>${esc(goodName(next.good_id))}</b>. والشاطر يخزّن منها وهي رخيصة.`
+      : "مش فاضي للرغي. عايز تعرف المركب الجاي هيشتري إيه؟ كل كلمة بتمنها.";
+    const pay = next && !next.good_id
+      ? `<button class="big" data-tip ${poor ? "disabled" : ""}>معلومة · ${fmt(quay.tip_price)}$</button>${poor ? '<small class="dim">فلوسك مش كفاية</small>' : ""}` : "";
+    const tip = `<div class="d-panel captain-card"><img src="art/scene-captain.jpg" alt=""><div><small class="dim">القبطان</small><p class="say">«${say}»</p>${pay}</div></div>`;
     return head(`النهارده يوم <b class="num">${quay.day}</b>`,
       `${docked}<div class="d-panel"><h4>المراكب الجاية</h4>${rows || '<p class="dim">مفيش مراكب تانية في الجولة دي.</p>'}</div>${tip}
        <p class="dim">المركب بيشتري صنف واحد بسعر عالي، ويوم لعبة واحد بس. والبضاعة اللي اشتريتها النهارده متتباعش غير من بكرة.</p>
