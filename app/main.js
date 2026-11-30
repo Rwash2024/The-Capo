@@ -160,7 +160,7 @@ async function claim(id) {
   });
 }
 
-const bestOp = () => ops.filter((o) => isOpen(o) && o.energy <= state.energy && chanceOf(o) >= 70).sort((a, b) => b.power * b.energy - a.power * a.energy)[0];
+const bestOp = () => ops.filter((o) => isOpen(o) && o.energy <= state.energy && chanceOf(o) >= 70).sort((a, b) => b.pay * b.energy - a.pay * a.energy)[0];
 
 /* ---------- actions: one at a time, errors in plain words ---------- */
 async function act(fn) {
@@ -569,7 +569,7 @@ function resultCard() {
 }
 
 /* ---------- the robbery picker, as approved in the prototype ---------- */
-const average = (o) => Math.round(o.power * o.energy * 3 * ev().gain_mult * (o.special ? 2 : 1));
+const average = (o) => Math.round(o.pay * o.energy * 3 * ev().gain_mult * (o.special ? 2 : 1));
 const FILTERS = [["all", "الكل"], ["can", "تقدر عليها دلوقتي"], ["sure", "مضمونة"], ...Object.entries(DISTRICTS)];
 // open robberies first (best chance on top), then the locked ones by the level that opens them
 const filtered = () => ops
