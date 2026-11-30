@@ -6,6 +6,9 @@ import { createPlaces } from "./places.js";
 import { createGang } from "./gang.js";
 import { createStreet } from "./street.js";
 import { createFights } from "./fights.js";
+import { createProfile } from "./profile.js";
+import { createSettings } from "./settings.js";
+import { createScammers } from "./ranks.js";
 
 const api = window.CAPO_API || (await import("./api.js")).api;
 const root = document.getElementById("app");
@@ -14,7 +17,7 @@ const CLASSES = ["الحرامي", "البلطجي", "التاجر", "المخل
 const DISTRICTS = { hara: "الحارة القديمة", port: "الميناء", towers: "الأبراج", black: "السوق السودا", desert: "أطراف الصحرا" };
 // [screen or "" while not built yet, picture, focus, label]
 const TILES = [
-  ["home", "district-hara", "50% 60%", "الرئيسية"], ["rob", "district-desert", "50% 40%", "السرقة"], ["cafe", "scene-cafe", "50% 60%", "القهوة"],
+  ["home", "district-hara", "50% 60%", "الرئيسية"], ["profile", "", "50% 30%", "ملفي"], ["rob", "district-desert", "50% 40%", "السرقة"], ["cafe", "scene-cafe", "50% 60%", "القهوة"],
   ["food", "scene-elders", "20% 60%", "المطعم"], ["hara", "scene-mentor", "50% 45%", "المهمات"], ["path", "scene-city", "50% 35%", "المسيرة"], ["under", "district-black", "50% 40%", "العالم السفلي"],
   ["gang", "scene-gang", "50% 55%", "الشلّة"], ["projects", "scene-projects", "50% 60%", "المشاريع"], ["gym", "scene-gym", "50% 40%", "التدريب"],
   ["", "scene-arena", "50% 55%", "الحلبة"], ["clinic", "scene-clinic", "50% 45%", "العيادة"], ["bank", "scene-bank", "55% 70%", "البنك"],
@@ -93,8 +96,12 @@ function fillPlan(m) {
   }
   return { times, cost: times * priceOf(m), energy, fullness, coupons: state.coupons - coupons };
 }
-// levels come from the server: each needs successful robberies AND respect, and opens a district
-let levels = [];
+// levels come from the server: each needs respect, solo robberies, group robberies and projects, and opens a district
+let levels = [], career = { group_jobs: 0, projects: 0 };
+// what a level asks for: [label, what I have, what it needs], only the ones it really asks
+const needsOf = (l) => [["احترام", state.respect, l.respect], ["سرقات فردية", state.rob_wins || 0, l.wins], ["سرقات جماعية", career.group_jobs, l.group_jobs], ["وحدات مشاريع", career.projects, l.projects]].filter((x) => x[2] > 0);
+const progressOf = (l) => { const all = needsOf(l); return all.length ? Math.floor((all.reduce((a, [, have, need]) => a + Math.min(1, have / need), 0) / all.length) * 100) : 100; };
+const needRow = ([label, have, need]) => `<div class="lv-row"><span>${label}</span><div class="bar"><i style="width:${Math.min(100, (have / need) * 100)}%;--c:${have >= need ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${fmt(Math.min(have, need))}/${fmt(need)}</b></div>`;
 // a robbery opens with the level (respect) and, for the biggest ones, on a day of the round
 const levelOk = (o) => state.level >= (o.min_level || 1);
 const dayOk = (o) => roundDay() >= (o.from_day || 1);
@@ -108,9 +115,8 @@ function levelPanel(compact = false) {
   // the robberies the next level opens (one or two), and a district if its first robbery is among them
   const opens = n ? allOps.filter((o) => !o.special && o.min_level === n.level).map((o) => o.name) : [];
   const newDistricts = n ? Object.keys(DISTRICTS).filter((k) => DISTRICT_LEVEL(k) === n.level).map((k) => DISTRICTS[k]) : [];
-  const row = (label, have, need) => `<div class="lv-row"><span>${label}</span><div class="bar"><i style="width:${Math.min(100, (have / need) * 100)}%;--c:${have >= need ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${fmt(Math.min(have, need))}/${fmt(need)}</b></div>`;
   return `<div class="d-panel lv-panel"><h4>مستوى ${state.level} · ${esc(levelName())} <small>${n ? `الجاي: ${esc(n.name)}` : "آخر مستوى متاح دلوقتي"}</small></h4>
-    ${n ? (n.wins ? row("سرقات ناجحة", state.rob_wins || 0, n.wins) : "") + row("احترام", state.respect, n.respect)
+    ${n ? needsOf(n).map(needRow).join("")
       + `<p class="dim lv-opens">${opens.length ? `${icon("lock-open")} في مستوى ${n.level} بتتفتح: <b>${opens.map(esc).join(" و")}</b>${newDistricts.length ? ` (وبيتفتح ${newDistricts.join(" و")})` : ""}.` : ""}${compact ? "" : " وأقصى كوبوناتك بيزيد 20."}</p>`
       : '<p class="dim">وصلت آخر مستوى. انت الكابو.</p>'}</div>`;
 }
@@ -164,6 +170,7 @@ async function act(fn) {
     toast(e.message, false);
     if (me && !me.isNew) state = await api.state().catch(() => state);
   }
+  if (me && !me.isNew && state) [state, career] = await Promise.all([api.state().catch(() => state), api.careerCounts().catch(() => career)]);
   // anything can move the mentor's task forward, so ask again after every action
   if (me && !me.isNew && state) [progress, daily] = await Promise.all([api.myMissions().catch(() => progress), api.myDaily().catch(() => daily)]);
   if (me && !me.isNew && state) await places.refresh();
@@ -183,6 +190,7 @@ async function boot() {
     if (!me.isNew) {
       [state, allOps, menu, ranks, levels, missions, events, dailyTasks, gear, owned] = await Promise.all([api.state(), api.operations(), api.menu(), api.leaderboard(), api.levels(), api.missions(), api.events(), api.dailyTasks(), api.gear(), api.myGear()]);
       exercises = await api.exercises().catch(() => []);
+      career = await api.careerCounts().catch(() => career);
       await places.load();
       await gang.refresh();
       await street.refresh();
@@ -209,7 +217,7 @@ function go(to) {
   if (to === "gang") act(() => gang.refresh()).then(showScreen);
   else if (to === "rob" || to === "street") act(async () => { await street.refresh(); }).then(showScreen);
   else if (to === "cafe" || to === "food" || to === "clinic") act(async () => {}).then(showScreen);
-  else if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); await places.loadMedals(); await gang.refresh(); }).then(showScreen);
+  else if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); await places.loadMedals(); await gang.refresh(); if (to === "rank" && rankTab === "scam") await scammers.refresh(); }).then(showScreen);
   else { render(); showScreen(); }
 }
 // on a phone the numbers fill the first screenful, so jump to the place that was opened
@@ -300,7 +308,7 @@ function topBar() {
   const menuItem = (k, label) => `<button data-go="${k}" class="${screen === k ? "on" : ""}">${label}</button>`;
   return `<nav class="d-nav">
     <button class="d-logo" data-go="home"><img src="art/logo-square.jpg" alt=""><bdi>The Capo</bdi></button>
-    <div class="d-menu">${menuItem("home", "الرئيسية")}${menuItem("rob", "السرقة")}${menuItem("cafe", "القهوة")}${menuItem("food", "المطعم")}${menuItem("rank", "الترتيب")}${menuItem("players", "اللاعيبة")}${menuItem("guide", "إزاي تلعب")}</div>
+    <div class="d-menu">${menuItem("home", "الرئيسية")}${menuItem("profile", "ملفي")}${menuItem("rob", "السرقة")}${menuItem("cafe", "القهوة")}${menuItem("food", "المطعم")}${menuItem("rank", "الترتيب")}${menuItem("players", "اللاعيبة")}${menuItem("guide", "إزاي تلعب")}</div>
     <span class="d-round" data-explain="day" role="button" tabindex="0">الجولة الأولى · <b class="num">يوم ${roundDay()} من ${roundDays()}</b> · <b class="num d-clock" data-clock dir="ltr">${timeNow()}</b></span>
     <button class="round-btn guide-btn" data-go="guide" aria-label="إزاي تلعب">${icon("book-open")}</button>
     <button class="round-btn" data-sound aria-label="${soundEnabled() ? "اقفل الصوت" : "شغّل الصوت"}">${icon(soundEnabled() ? "volume-2" : "volume-x")}</button>
@@ -321,7 +329,7 @@ function hud() {
   const bar = (key, label, value, max, color) => `<div ${tap(key, label)}><span>${label}</span><div class="bar"><i style="width:${(value / max) * 100}%;--c:${color}"></i></div><b class="num">${value}/${max}</b></div>`;
   const stat = (key, label, value) => `<div ${tap(key, label)}><dt>${label}</dt><dd class="num">${value}</dd></div>`;
   return `<header class="d-hud">
-    <div class="d-me"><img class="avatar" src="${face(me.class, me.female, me.avatar)}" alt=""><div><button class="me-name" data-go="players" title="غيّر صورتك وتأثير اسمك"><b>${nameTag(me.name, me.name_effect)}</b><small>مستوى ${state.level} · ${esc(levelName())} · ${me.class}</small></button><button class="mini explain-btn" data-explain="power">${icon("circle-help")} شرح أرقامك</button></div></div>
+    <div class="d-me"><img class="avatar" src="${face(me.class, me.female, me.avatar)}" alt=""><div><button class="me-name" data-go="profile" title="ملفك الشخصي"><b>${nameTag(me.name, me.name_effect)}</b><small>مستوى ${state.level} · ${esc(levelName())} · ${me.class}</small></button><button class="mini explain-btn" data-explain="power">${icon("circle-help")} شرح أرقامك</button></div></div>
     <div class="d-bars"><div ${tap("energy", "الطاقة")}><span>الطاقة</span>${energyBar()}<b class="num">${state.energy}/${fmt(tank())}</b></div>${bar("fullness", "الشبع", state.fullness, 100, "var(--green)")}${bar("health", "الصحة", state.health, 100, "var(--blue)")}</div>
     <dl class="d-stats">${stat("cash", "الفلوس", fmt(state.cash) + "$")}${stat("respect", "الاحترام", fmt(state.respect))}${stat("arm", "دراع", state.skill_arm)}${stat("brain", "عقل", state.skill_brain)}${stat("charisma", "كاريزما", state.skill_charisma)}${stat("coupons", "الكوبونات", state.coupons > state.max_coupons ? fmt(state.coupons) : state.coupons + "/" + state.max_coupons)}<div class="stat-wallet" data-go="wallet" role="button" tabindex="0" aria-label="رصيدك"><dt>رصيد</dt><dd class="num">${fmt(places.balance())}</dd></div></dl>
   </header>`;
@@ -341,8 +349,8 @@ const EXPLAIN = [
     ["fullness", "soup", "الشبع", () => "كل أكلة أو مشروب بيزوّده، وبينزل نقطة كل دقيقتين. لو وصل 100 هتنام 5 دقايق ومتعرفش تسرق ولا تطلب. اللعبة بتنبّهك قبل الطلب اللي هينيّمك، و\"املا طاقتي\" بيقف لوحده قبل النوم."],
     ["health", "heart-pulse", "الصحة", () => "بتنزل في الخناقات، وبترجع نقطة كل دقيقتين. لو وصلت صفر بتدخل المستشفى من 10 لـ 30 دقيقة. ولو أقل من 20 مينفعش تتخانق، والعيادة بتعالجك بفلوس اللعبة."],
     ["cash", "banknote", "الفلوس", () => `بتيجي من السرقة، ومهمات الحارة، والمشاريع، والتجارة. في البنك عندك <b class="num">${fmt(state.bank || 0)}$</b>. ولما الخناقات تفتح، اللي في إيدك بس هو اللي هيبقى معرض للسرقة.`],
-    ["level", "trending-up", "المستوى", () => `المستوى **بالاحترام بس**: أول ما احترامك يوصل لرقم المستوى الجاي، السيرفر بيطلّعك لوحده. فيه 15 مستوى، وكل مستوى بيفتح 3 سرقات أصعب وبتكسّب أكتر، وأكبر السرقات كمان بتستنى يوم معيّن في الجولة. والحي بيتفتح مع أول سرقة فيه (السوق السودا في 2، والميناء في 3، والأبراج في 5، والصحرا في 6). وكل مستوى بيزوّد أقصى كوبوناتك 20. شروط المستوى الجاي في الرئيسية وتحت السرقة.`.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")],
-    ["respect", "crown", "الاحترام", () => "اسمك في البلد. كل سرقة ناجحة بتديك نقطتين احترام على كل نقطة طاقة صرفتها فيها، والفشل مبيديش حاجة. والفلوس اللي بتشتري بيها مشاريع بتزوّد احترامك كمان. الترتيب كله بالاحترام، وفي آخر الجولة بيتحسم."],
+    ["level", "trending-up", "المستوى", () => `كل مستوى ليه <b>4 شروط</b>: احترام، وسرقات فردية ناجحة، وسرقات جماعية (من مستوى 3)، ووحدات مشاريع (من مستوى 3). لما تكمّلهم كلهم السيرفر بيطلّعك لوحده، واللي وصلتله مبينزلش. فيه 15 مستوى، وكل مستوى بيفتح 3 سرقات أصعب وبتكسّب أكتر، وأكبر السرقات كمان بتستنى يوم معيّن في الجولة. وكل مستوى بيزوّد أقصى كوبوناتك 20.`],
+    ["respect", "crown", "الاحترام", () => "قيمتك دلوقتي، وبيزيد وينقص: كل نقطة مهارة (دراع وعقل وكاريزما) = 10، وكل 1,000$ في إيدك أو البنك = 1، وكل 200$ في المشاريع = 1، وكل لاعب تكسره = 100، ومعاهم اللي كسبته من الشغل الجماعي وكفالة الزميل. السلاح والدرع مبيحسبوش. الترتيب كله بالاحترام."],
     ["coupons", "ticket", "الكوبونات", () => `كل طلب في القهوة بكوبون، والشحن الكامل بكوبون لكل 100 طاقة. بتبدأ الجولة بـ 200، وبييجي كوبون كل 20 دقيقة (72 في اليوم الحقيقي) لحد <b class="num">${state.max_coupons}</b>. المطعم مبياخدش كوبونات.`],
     ["day", "clock", "يوم اللعبة", () => `كل يوم لعبة ليه خبر في الجريدة: "حملة" (أصعب وبيكسّب أكتر)، أو "موسم"، أو "سوق نايم"، أو "عفو عام" (حجز أقصر)، أو "قعدة حلوة" (القهوة والمطعم أرخص). وفي أيام فيها <b>"صيدة النهارده"</b>: سرقة خاصة بمكسب ×2 ليوم واحد بس. وآخر 8 أيام في الجولة كل سرقة بـ +50%. يوم اللعبة 6 ساعات، يعني 4 أيام لعبة في اليوم الحقيقي. الجولة دي <b class="num">${roundDays()}</b> يوم لعبة، والساعة فوق بتوقيت القاهرة للكل.`],
   ]],
@@ -380,7 +388,7 @@ function watchHud() {
 }
 
 const tiles = () => `<nav class="ptiles" aria-label="أماكن البلد">${TILES.map(([k, art, pos, label]) => k
-  ? `<button class="ptile${(INSIDE[screen] || screen) === k ? " on" : ""}" data-go="${k}"><img src="art/${art}.jpg" style="object-position:${pos}" alt=""><span>${label}</span></button>`
+  ? `<button class="ptile${(INSIDE[screen] || screen) === k ? " on" : ""}" data-go="${k}"><img src="${k === "profile" ? face(me.class, me.female, me.avatar) : `art/${art}.jpg`}" style="object-position:${pos}" alt=""><span>${label}</span></button>`
   : `<button class="ptile soon" data-soon="${label}"><img src="art/${art}.jpg" style="object-position:${pos}" alt=""><em>قريب</em><span>${label}</span></button>`).join("")}</nav>`;
 
 const dock = () => {
@@ -441,19 +449,18 @@ function pathScreen() {
   const top = levels.length ? levels[levels.length - 1].level : state.level;
   const sel = levels.find((l) => l.level === (pathLevel || Math.min(top, state.level + 1))) || levels[0];
   if (!sel) return careerTabs() + '<p class="dim">مقدرناش نوصل للمستويات. جرّب تاني بعد شوية.</p>';
-  const done = sel.level <= state.level, need = sel.respect;
-  const pct = need ? Math.min(100, (state.respect / need) * 100) : 100;
+  const done = sel.level <= state.level;
   const node = (l) => {
     const here = l.level === state.level, past = l.level < state.level, next = l.level === state.level + 1;
     return `<button class="step${past ? " done" : here ? " now" : next ? " next" : ""}${l.level === sel.level ? " sel" : ""}" data-level="${l.level}" aria-pressed="${l.level === sel.level}">
-      <span class="step-dot num">${past ? icon("check") : l.level}</span><span class="step-name"><b>${esc(l.name)}</b><small>${past ? "خلصته" : here ? "انت هنا" : next ? `الجاي · ${Math.floor(Math.min(100, (state.respect / l.respect) * 100))}%` : `${fmt(l.respect)} احترام`}</small></span></button>`;
+      <span class="step-dot num">${past ? icon("check") : l.level}</span><span class="step-name"><b>${esc(l.name)}</b><small>${past ? "خلصته" : here ? "انت هنا" : next ? `الجاي · ${progressOf(l)}%` : `${fmt(l.respect)} احترام`}</small></span></button>`;
   };
   return careerTabs() + page("scene-city", "trending-up", "طريقك في البلد", "المسيرة", `انت مستوى <b class="num">${state.level}</b> · ${esc(levelName())} · احترامك <b class="num">${fmt(state.respect)}</b>`,
     `<div class="d-panel"><h4>مستوى ${sel.level} · ${esc(sel.name)} <small>${done ? "وصلتله" : "لسه"}</small></h4>
-       <div class="lv-row"><span>احترام</span><div class="bar"><i style="width:${pct}%;--c:${done ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${fmt(Math.min(state.respect, need))}/${fmt(need)}</b></div>
-       ${done ? "" : `<p class="dim">فاضلك <b class="num">${fmt(Math.max(0, need - state.respect))}</b> احترام. الترقية بتحصل لوحدها.</p>`}
+       ${done ? "" : needsOf(sel).map(needRow).join("")}
+       ${done ? "" : '<p class="dim">لازم الشروط كلها، والترقية بتحصل لوحدها. السرقة الجماعية هي سرقة الشلّة أو شلل الشارع. واللي وصلتله مبينزلش.</p>'}
        <div class="opens">${levelOpens(sel.level).map(([ic, label, text]) => `<div>${icon(ic)}<span><b>${label}</b><small>${esc(text)}</small></span></div>`).join("")}</div>
-       ${done ? "" : '<button class="mini" data-go="rob">روح اسرق وكبّر احترامك</button>'}</div>
+       ${done ? "" : '<button class="mini" data-go="rob">روح اسرق</button>'}</div>
      <div class="ladder">${levels.map(node).join("")}</div>`);
 }
 
@@ -487,10 +494,9 @@ const fights = createFights({
 function goalsPanel() {
   const n = nextLevel(), m = places.nextMission();
   if (!n && !m) return "";
-  const row = (label, have, need) => `<div class="lv-row"><span>${label}</span><div class="bar"><i style="width:${Math.min(100, (have / need) * 100)}%;--c:${have >= need ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${fmt(Math.min(have, need))}/${fmt(need)}</b></div>`;
   return `<div class="d-panel daily goals"><h4>أهدافك <small>اسرق علشان تخلّصها</small></h4>
-    ${n ? `<button class="goal" data-go="path"><b>مستوى ${n.level} · ${esc(n.name)}</b>${row("احترام", state.respect, n.respect)}</button>` : ""}
-    ${m ? `<button class="goal" data-go="hara"><b>${esc(m.title)}</b>${row("المهمة", m.have, m.need)}</button>` : ""}</div>`;
+    ${n ? `<button class="goal" data-go="path"><b>مستوى ${n.level} · ${esc(n.name)}</b>${needsOf(n).filter(([, have, need]) => have < need).slice(0, 2).map(needRow).join("")}</button>` : ""}
+    ${m ? `<button class="goal" data-go="hara"><b>${esc(m.title)}</b>${needRow(["المهمة", m.have, m.need])}</button>` : ""}</div>`;
 }
 
 /* ---------- screens ---------- */
@@ -697,7 +703,8 @@ function rankRow(r, i) {
 
 function rankScreen() {
   return page("scene-elders", "trophy", `الجولة الأولى · يوم ${roundDay()} من ${roundDays()}`, "الترتيب", "مين الكبير في البلد النهارده",
-    `<div class="list one">${ranks.map(rankRow).join("") || '<p class="dim">لسه مفيش لاعيبة.</p>'}</div><button class="mini" data-go="rank">حدّث الترتيب</button>`);
+    `<div class="g-tabs rank-tabs">${[["respect", "بالاحترام"], ["scam", "أوائل النصابين"]].map(([k, v]) => `<button data-rank-tab="${k}" class="${rankTab === k ? "on" : ""}">${v}</button>`).join("")}</div>
+    ${rankTab === "scam" ? scammers.screen() : `<div class="list one">${ranks.map(rankRow).join("") || '<p class="dim">لسه مفيش لاعيبة.</p>'}</div>`}<button class="mini" data-go="rank">حدّث الترتيب</button>`);
 }
 
 // pick your portrait: your character's own, or one of the extra ones
@@ -733,7 +740,8 @@ const GUIDE = [
   ["dumbbell", "التدريب", () => `<p>في التدريب 3 أماكن: <b>جيم الكابتن</b> للدراع، و<b>عم حسن المعلّم</b> للعقل، و<b>قعدة الكبار</b> للكاريزما. كل تمرين بطاقة وشوية فلوس، وبيدّي نقط أكتر من السرقة على نفس الطاقة، بس لحد ${TRAIN_CAP} نقطة في يوم اللعبة. وشخصيتك بتاخد +20% في مهارتها.</p>`],
   ["hammer", "ورشة الأسطى: السلاح والدرع", () => `<p>في الورشة ${gear.filter((g) => g.kind === "weapon").length} سلاح و${gear.filter((g) => g.kind === "armor").length} درع بفلوس اللعبة بس، وكل حاجة بتتفتح بمستوى. <b>السلاح</b> بيتزاد على قوة سرقتك فالفرصة بتعلى، و<b>الدرع</b> بيقلل مدة الحجز لحد 40%. ولما الخناقات تفتح هيبقوا قوة الضرب والدفاع.</p>
       <p>بتستخدم سلاح واحد ودرع واحد، وتقدر تبدّل بين اللي اشتريته. والعتاد بيتصفر مع الجولة الجديدة.</p>`],
-  ["trending-up", "الاحترام والمستويات", () => `<p><b>الاحترام هو أهم حاجة في البلد</b>: هو اللي بيحدد مستواك، ومستواك هو اللي بيحدد السرقات اللي تقدر عليها، وبيه الترتيب. والترقية أوتوماتيك أول ما احترامك يوصل للرقم.</p>
+  ["trending-up", "الاحترام والمستويات", () => `<p><b>الاحترام هو قيمتك في البلد</b>، وبيه الترتيب. بيتحسب من اللي معاك دلوقتي: <b>المهارات</b> (كل نقطة = 10)، و<b>الفلوس</b> (كل 1,000$ = 1)، و<b>المشاريع</b> (كل 200$ = 1)، و<b>كسر اللاعيبة</b> (100 للواحد)، و<b>الشغل الجماعي</b>. يعني ممكن ينقص لو صرفت أو اتكسرت. السلاح والدرع مبيحسبوش.</p>
+      <p><b>المستوى</b> محتاج 4 حاجات مع بعض: احترام، وسرقات فردية ناجحة، وسرقات جماعية (سرقة الشلّة أو شلل الشارع)، ووحدات مشاريع. التلات والرابع بيبدأوا من مستوى 3. الترقية أوتوماتيك، واللي وصلتله مبينزلش.</p>
       <p>اللعبة مراحل: فيها ${allOps.filter((o) => !o.special).length} سرقة. بتبدأ بـ 3 سرقات سهلة في الحارة، و<b>كل مستوى بيفتحلك 3 سرقات أصعب وبيكسّبوا أكتر</b>، لحد مستوى 15 "الكابو". وأكبر السرقات كمان بتستنى <b>يوم معيّن في الجولة</b> (من يوم 15 لحد يوم 55). الأحياء بتتفتح مع أول سرقة فيها: السوق السودا في 2، والميناء في 3، والأبراج في 5، والصحرا في 6.</p>
       <p>السرقة المقفولة بتبان في آخر القايمة بقفل ومستواها أو يومها، والحي المقفول بيبان رمادي. وتحت السرقة بتلاقي إيه اللي هيتفتح في المستوى الجاي.</p>`],
   ["newspaper", "يوم اللعبة والجريدة", () => `<p>يوم اللعبة <b>6 ساعات</b>، والجولة ${roundDays()} يوم لعبة. كل يوم ليه <b>خبر</b> في أول الجريدة بيغيّر اللعب: "حملة" (أصعب وبيكسّب أكتر)، و"موسم"، و"سوق نايم"، و"عفو عام"، و"قعدة حلوة" (القهوة أرخص).</p>
@@ -754,14 +762,14 @@ const GUIDE = [
       <p><b>سرقة الشلّة:</b> 3 أعضاء، كل واحد بـ 20 طاقة، وأي واحد منهم ينفّذ لما العدد يكمل. المكسب بيتقسم وجزء للخزنة، ولو فشلت اللي نفّذ بس بيتحجز. و<b>مهام الشلّة</b> 3 مهام كل يوم لعبة جوايزها للخزنة. ولو زميلك في الحجز تقدر تدفع كفالته من جيبك (وتاخد احترام)، أو الريس والدراع اليمين من الخزنة.</p>
       <p>لو خرجت أو اتطردت بتستنى يوم قبل ما تدخل شلّة تانية. ترتيب الشلل بمجموع احترام أعضائها. وبين الجولات الاسم والشعار بيفضلوا، والخزنة بتتصفر.</p>`],
   ["award", "الإنجازات والميداليات", () => `<p><b>الإنجازات</b> بتاخدها وانت بتلعب. و<b>الميداليات</b> بتتوزع لما الجولة تخلص: أول 3 بالاحترام، وأحسن واحد في كل شخصية وكل بلد، وملك السرقات، وأكبر خزنة. الاتنين شكل بس، مبيزوّدوش قوة. وشارة ⭐ من أبطال النهارده.</p>`],
-  ["trending-up", "المسيرة", () => `<p>مربع <b>المسيرة</b> فيه سلّم المستويات الـ15: دوس على أي مستوى تشوف محتاج كام احترام وهيفتحلك إيه. ومعاه المهمات والإنجازات. الاحترام هو الشرط الوحيد، ومفيش مستوى بياخد منك حاجة.</p>`],
+  ["trending-up", "المسيرة", () => `<p>مربع <b>المسيرة</b> فيه سلّم المستويات الـ15: دوس على أي مستوى تشوف شروطه وهيفتحلك إيه. ومعاه المهمات والإنجازات. مفيش مستوى بياخد منك حاجة.</p>`],
   ["map", "مهمات الحارة", () => `<p>كل مستوى من 1 لـ 10 بيفتح 3 مهمات بجوايز، وفيه تحديات كبيرة على مدار الجولة بتدّي <b>رصيد</b> كمان. اللي عملته قبل كده محسوب.</p>`],
-  ["store", "المشاريع", () => `<p>اشتري مشروع يجيبلك فلوس كل يوم لعبة، ولمّ الإيراد قبل ما يعدي 4 أيام. كل وحدة جديدة أغلى، والفلوس اللي بتحطها بتزوّد احترامك.</p>
+  ["store", "المشاريع", () => `<p>اشتري مشروع يجيبلك فلوس كل يوم لعبة، ولمّ الإيراد قبل ما يعدي 4 أيام. كل وحدة جديدة أغلى. والمشاريع بتتحسب في احترامك، وعدد وحداتها شرط للمستوى.</p>
       <p><b>التطوير:</b> 6 مراحل لكل مشروع (+25% دخل لكل مرحلة)، و5 توسيعات للمخزن. المرحلة رقم كذا بتاخد كذا يوم لعبة، وتطوير واحد في المرة. وتقدر تخلّصه على طول بالرصيد.</p>`],
   ["package", "المخزن والتجارة", () => `<p>اشتري بضاعة وهي رخيصة وبيعها وهي غالية. السعر بيتغير كل يوم لعبة، والبيع من اليوم اللي بعد الشرا. ولما <b>مركب</b> ييجي الميناء بيشتري صنف بسعر عالي. وممكن تخسر لو السعر نزل.</p>
       <p>في <b>رصيف المراكب</b> (جوه العالم السفلي) تشوف المركب اللي راسي ومواعيد الجاية، وتقدر تدفع للقبطان بفلوس اللعبة علشان تعرف المركب الجاي عايز إيه.</p>`],
   ["landmark", "البنك والاستثمار", () => `<p>الإيداع بعمولة 5% والسحب ببلاش. والاستثمار بيقفل فلوسك أيام معينة ويرجعها بمكسب: 4% في 4 أيام، و15% في 12، و35% في 24.</p>`],
-  ["trophy", "الترتيب والجولة", () => `<p>الترتيب بالاحترام، وكل سرقة ناجحة بتديك نقطتين احترام على كل نقطة طاقة صرفتها فيها. لما الجولة تخلص بتيجي استراحة، وبعدها جولة جديدة كل الناس بتبدأ فيها من الأول.</p>`],
+  ["trophy", "الترتيب والجولة", () => `<p>الترتيب بالاحترام، وفيه تاب <b>أوائل النصابين</b> بعدد اللي كسرتهم. لما الجولة تخلص بتيجي استراحة، وبعدها جولة جديدة كل الناس بتبدأ فيها من الأول.</p>`],
   ["lightbulb", "نصايح سريعة", () => `<ul>
       <li>اقرا خبر اليوم قبل ما تسرق: في "الحملة" السرقات الصعبة ممكن تحجزك.</li>
       <li>الصيدة بتخلص مع آخر اليوم، فلو شفتها اعملها.</li>
@@ -878,13 +886,37 @@ function playersScreen() {
   const list = [...ranks].sort((a, b) => b.online - a.online || b.respect - a.respect);
   const online = list.filter((r) => r.online).length;
   return `<section class="players"><div class="g-head"><div class="q-sign">${icon("users")}</div><div><span class="title">الجولة الأولى</span><h2>اللاعيبة</h2><div class="sub"><i class="dot on"></i> متصلين دلوقتي: <b class="num">${online}</b> من <b class="num">${list.length}</b></div></div></div>
-    ${facePicker()}
-    ${effectPicker()}
-    <div class="p-grid">${list.map((r) => `<div class="p-card${r.name === me.name ? " me" : ""}">
+    <p class="dim">دوس على أي لاعب تشوف ملفه.</p>
+    <div class="p-grid">${list.map((r) => `<div class="p-card${r.name === me.name ? " me" : ""}" data-profile="${r.name === me.name ? "" : esc(r.name)}" role="button" tabindex="0">
       <span class="p-face"><img class="avatar" src="${face(r.class, r.female, r.avatar)}" alt=""><i class="dot${r.online ? " on" : ""}" title="${r.online ? "متصل" : "مش متصل"}"></i></span>
       <span class="p-info"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} - ${r.level}${r.gang ? ` · ${esc(r.gang)}` : ""}${r.badges ? ` · <span class="badge-n" title="شارات أبطال النهارده">⭐ ${r.badges}</span>` : ""}${r.achievements ? ` · <span class="badge-n" title="إنجازات">🎖 ${r.achievements}</span>` : ""}${r.medals ? ` · <span class="badge-n" title="ميداليات الجولات">🏅 ${r.medals}</span>` : ""}</small><small>الاحترام: <span class="num">${fmt(r.respect)}</span></small></span></div>`).join("")}</div>
     <button class="mini" data-go="players">حدّث</button></section>`;
 }
+
+// after a settings change: read my player again (signed out = back to the front door)
+async function reloadMe() {
+  const session = await api.session();
+  if (!session) { me = null; screen = "home"; return; }
+  me = await api.profile(session.user.id);
+  state = await api.state();
+  [ranks, owned] = await Promise.all([api.leaderboard(), api.myGear()]);
+  await places.refresh();
+  await gang.refresh();
+  await street.refresh();
+  await profile.refresh();
+}
+const settings = createSettings({
+  api, me: () => me, act: (fn) => act(fn), ask: (...a) => ask(...a), render: () => render(),
+  pickers: () => facePicker() + effectPicker(), reload: () => reloadMe(),
+});
+let rankTab = "respect";
+const scammers = createScammers({
+  api, me: () => me, classes: CLASSES, levelName: (n) => levelName(n), open: (name) => profile.open(name),
+});
+const profile = createProfile({
+  api, render: () => render(), settings,
+  go: (to) => { screen = to; last = null; scrollTo(0, 0); render(); showScreen(); },
+});
 
 function render() {
   if (state) refreshOps(); // a new game day can bring or take away today's catch
@@ -893,9 +925,9 @@ function render() {
   else if (!me.country) root.innerHTML = completeScreen();
   else {
     const asleep = left(state.asleep_until);
-    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, clinic: fights.clinicScreen, under: underScreen, more: moreScreen, path: pathScreen, street: street.screen, workshop: workshopScreen, gym: gymScreen, ...places.screens, hara: () => careerTabs() + places.screens.hara(), badges: () => careerTabs() + places.screens.badges(), rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
+    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, clinic: fights.clinicScreen, under: underScreen, more: moreScreen, path: pathScreen, street: street.screen, workshop: workshopScreen, gym: gymScreen, ...places.screens, profile: () => profile.screen(), hara: () => careerTabs() + places.screens.hara(), badges: () => careerTabs() + places.screens.badges(), rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
     let body;
-    if (roundOver() && !["home", "rank", "players", "guide", "badges", "more", "wallet", "path"].includes(screen)) body = places.roundEndScreen();
+    if (roundOver() && !["home", "rank", "players", "guide", "badges", "more", "wallet", "path", "profile"].includes(screen)) body = places.roundEndScreen();
     else if (left(state.jail_until) && ["rob", "cafe", "food", "clinic", "gym", "street"].includes(screen)) body = jailScreen();
     else if (left(state.hospital_until) && ["rob", "cafe", "food", "gym", "street"].includes(screen)) body = fights.hospitalScreen();
     else body = views[screen]();
@@ -917,6 +949,7 @@ function wire() {
   on("[data-cls]", (d) => { picked.cls = d.cls; render(); });
   on("[data-sex]", (d) => { picked.female = d.sex === "f"; render(); });
   on("[data-go]", (d) => {
+    if (d.go === "profile") return profile.open();
     if (d.missionOp) { chosen = Number(d.missionOp); filter = "all"; listOpen = false; remember(); }
     return d.quick ? rob(Number(d.quick)) : go(d.go);
   });
@@ -928,6 +961,9 @@ function wire() {
   gang.wire(root);
   fights.wire(root);
   street.wire(root);
+  profile.wire(root);
+  if (screen === "rank") scammers.wire(root);
+  on("[data-rank-tab]", (d) => { rankTab = d.rankTab; render(); if (rankTab === "scam") scammers.refresh().then(render); });
   on("[data-gear-tab]", (d) => { gearTab = d.gearTab; render(); });
   on("[data-gym-tab]", (d) => { gymTab = d.gymTab; render(); });
   on("[data-train]", (d) => train(Number(d.train), Number(d.times || 1)));
@@ -949,6 +985,7 @@ function wire() {
     const avatar = d.face || null;
     await api.setAvatar(avatar);
     me.avatar = avatar;
+    await profile.refresh();
     ranks = await api.leaderboard();
     sfx("join");
   }));
@@ -956,6 +993,7 @@ function wire() {
     const effect = d.effect || null;
     await api.setNameEffect(effect);
     me.name_effect = effect;
+    await profile.refresh();
     ranks = await api.leaderboard();
     sfx("join");
   }));
