@@ -3,7 +3,14 @@
 import { esc, fmt, icon, toast, sfx, left, clock } from "./ui.js";
 
 const DAY = 6 * 36e5, MAX_DAYS = 8;
-const ART = { 1: "district-black", 2: "scene-workshop", 3: "district-towers", 4: "scene-projects" };
+// one picture for each (the owner's), and a line saying what goes on inside
+const ART = { 1: "ws-1", 2: "ws-2", 3: "ws-3", 4: "ws-4" };
+const ABOUT = {
+  1: "أنابيق وقوارير وسلال ورد وياسمين: بتقطّر عطور تتباع من تحت الترابيزة.",
+  2: "رفوف مواتير وتروس وكاوتش، ومخرطة بتطلّع شرار طول الليل.",
+  3: "ترابيزة بوردات ولحام وعدسة مكبّرة: موبايلات بتتجمّع حتة حتة.",
+  4: "سير ودراعات آلية في مخزن على الميناء، بيطلّع أجهزة بالكراتين.",
+};
 
 // units waiting right now; the same sum the server does when they are collected
 const waiting = (w, now = Date.now()) => Math.floor(Math.min(MAX_DAYS, Math.max(0, (now - new Date(w.since)) / DAY)) * w.per_day * (1 + 0.5 * (w.level - 1)) * (w.health / 100));
@@ -21,19 +28,21 @@ export function createWorks(g) {
   }
 
   function card(w) {
-    const good = esc(g.goodName(w.good_id)), art = `<img class="ws-art" src="art/${ART[w.id]}.jpg" alt="">`;
+    const good = esc(g.goodName(w.good_id)), art = `<img class="ws-art" src="art/${ART[w.id]}.jpg" alt="${esc(w.name)}" loading="lazy">`, about = `<small class="ws-about">${ABOUT[w.id] || ""}</small>`;
     if (!w.owned) {
       const why = level(w) || (S().cash < w.price ? "فلوسك مش كفاية" : "");
-      return `<div class="d-panel ws${level(w) ? " locked" : ""}">${art}<div class="ws-body"><h4>${esc(w.name)}</h4>
+      return `<div class="d-panel ws${level(w) ? " locked" : ""}">${art}<div class="ws-body"><h4>${esc(w.name)}</h4>${about}
         <small class="dim">بتنتج <b class="num">${fmt(w.per_day)}</b> ${good} في يوم اللعبة · تشغيلها ${money(w.run_cost)} في اليوم</small>
         <button class="mini claim" data-ws-buy="${w.id}" ${why ? "disabled" : ""}>${why || `اشتريها · ${fmt(w.price)}$`}</button></div></div>`;
     }
     const n = waiting(w), full = Date.now() - new Date(w.since) >= MAX_DAYS * DAY;
     const per = Math.floor(w.per_day * (1 + 0.5 * (w.level - 1)) * (w.health / 100));
-    const up = w.next_at ? `<small class="dim">بتتطوّر · فاضل <b class="num" data-until="${w.next_at}">${clock(left(w.next_at))}</b></small>`
+    const free = g.perks().finish > 0;
+    const up = w.next_at ? `<small class="dim">بتتطوّر · فاضل <b class="num" data-until="${w.next_at}">${clock(left(w.next_at))}</b></small>
+        <button class="mini claim" data-ws-finish="${w.id}">خلّص دلوقتي · ${free ? "ببلاش من جوايزك" : `${w.finish_price} رصيد`}</button>`
       : w.level >= 3 ? '<small class="dim">آخر مستوى</small>'
       : `<button class="mini" data-ws-up="${w.id}" ${S().cash < w.upgrade_cost ? "disabled" : ""}>طوّرها · ${fmt(w.upgrade_cost)}$</button>`;
-    return `<div class="d-panel ws mine">${art}<div class="ws-body"><h4>${esc(w.name)} <small>مستوى ${w.level}</small></h4>
+    return `<div class="d-panel ws mine">${art}<div class="ws-body"><h4>${esc(w.name)} <small>مستوى ${w.level}</small></h4>${about}
       <div class="ws-count"><b class="num" data-grow="${w.id}">${fmt(n)}</b><span>${good} مستنية${full ? " · الورشة وقفت، اجمع" : ""}</span></div>
       <small class="dim">${icon("factory")} ${fmt(per)} في يوم اللعبة · ${icon("wrench")} الصيانة <b class="num">${w.health}%</b> · تكلفة اللي اتعمل <b class="num" data-due="${w.id}">${fmt(due(w))}$</b></small>
       <div class="ws-act"><button class="mini claim" data-ws-collect="${w.id}" ${n ? "" : "disabled"}>اجمع الإنتاج</button>
@@ -78,9 +87,15 @@ export function createWorks(g) {
     });
     on("[data-ws-collect]", (d) => run(async () => { const r = await g.api.collectWorkshop(Number(d.wsCollect)); g.setState(r.state); sfx("cash"); toast(`دخل المخزن ${fmt(r.units)} ${g.goodName(r.good_id)} · التشغيل ${fmt(r.cost)}$`); }));
     on("[data-ws-fix]", (d) => run(async () => { g.setState(await g.api.repairWorkshop(Number(d.wsFix))); sfx("join"); toast("الورشة رجعت 100%"); }));
+    on("[data-ws-finish]", async (d) => {
+      const w = of(d.wsFinish), free = g.perks().finish > 0;
+      if (!free && w.finish_price > g.balance()) return toast("رصيدك مش كفاية.", false);
+      if (await g.ask("تخلّص التطوير دلوقتي؟", free ? "<p>من جوايزك، ببلاش.</p>" : `<p>بـ <b class="num">${w.finish_price}</b> رصيد. معاك <b class="num">${fmt(g.balance())}</b>.</p>`, "خلّصه", "لأ"))
+        run(async () => { const r = await g.api.finishWorkshop(w.id); g.setState(r.state); sfx("cash"); toast("التطوير خلص"); });
+    });
     on("[data-ws-up]", async (d) => {
       const w = of(d.wsUp), days = w.level + 1;
-      if (await g.ask(`تطوّر ${esc(w.name)}؟`, `<p>هتدفع ${money(w.upgrade_cost)}. إنتاجها يزيد 50% بعد <b class="num">${days}</b> ${days === 2 ? "يومين" : "أيام"} لعبة، وبتفضل شغالة.</p>`, "طوّرها", "لأ"))
+      if (await g.ask(`تطوّر ${esc(w.name)}؟`, `<p>هتدفع ${money(w.upgrade_cost)}. إنتاجها يزيد 50% بعد <b class="num">${days}</b> ${days === 2 ? "يومين" : "أيام"} لعبة، وبتفضل شغالة. ولو مستعجل تقدر تخلّصه بالرصيد: ${w.level >= 2 ? 24 : 10}.</p>`, "طوّرها", "لأ"))
         run(async () => { g.setState(await g.api.upgradeWorkshop(w.id)); sfx("cash"); toast("التطوير بدأ"); });
     });
   }

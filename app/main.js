@@ -217,15 +217,22 @@ async function boot() {
       days = round ? await api.roundDays(round.no) : [];
       refreshOps();
     }
-    render();
+    const back = !me.isNew && keptScreen();
+    if (back === "profile") { render(); profile.open(); }
+    else if (back && back !== "home") go(back);
+    else render();
   } catch (e) {
     root.innerHTML = `<div class="au"><div class="au-box"><p>${esc(e.message)}</p><button class="big" id="again">جرّب تاني</button></div></div>`;
     document.getElementById("again").onclick = boot;
   }
 }
 
+// where the player is, kept for this tab, so a refresh comes back to the same page
+const keepScreen = (to) => { try { sessionStorage.setItem("capo-screen", to); } catch { /* private window */ } };
+const keptScreen = () => { try { return sessionStorage.getItem("capo-screen"); } catch { return null; } };
 function go(to) {
   screen = to;
+  keepScreen(to);
   last = null;
   pathLevel = 0;
   fights.leave();
@@ -503,6 +510,7 @@ const moreScreen = () => hubScreen("ellipsis", "المزيد", [
 const works = createWorks({
   api, state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
   page: (...a) => page(...a), goodName: (id) => places.goodName(id), render: () => render(),
+  balance: () => places.balance(), perks: () => places.perks(),
 });
 
 const street = createStreet({
@@ -865,7 +873,7 @@ const GUIDE = [
   ["map", "مهمات الحارة", () => `<p>كل مستوى من 1 لـ 10 بيفتح 3 مهمات بجوايز، وفيه تحديات كبيرة على مدار الجولة بتدّي <b>رصيد</b> كمان. اللي عملته قبل كده محسوب.</p>`],
   ["store", "المشاريع", () => `<p>اشتري مشروع يجيبلك فلوس كل يوم لعبة، ولمّ الإيراد قبل ما يعدي 4 أيام. كل وحدة جديدة أغلى. والمشاريع بتتحسب في احترامك، وعدد وحداتها شرط للمستوى.</p>
       <p><b>التطوير:</b> 6 مراحل لكل مشروع (+25% دخل لكل مرحلة)، المرحلة رقم كذا بتاخد كذا يوم لعبة، وتطوير واحد في المرة. وتقدر تخلّصه على طول بالرصيد.</p>`],
-  ["factory", "الورش", () => `<p>من <b>العالم السفلي</b>. كل ورشة بتنتج صنف بضاعة لوحدها لحد 8 أيام لعبة وبعدها تقف. <b>اجمع الإنتاج</b> يدخل المخزن وتدفع تشغيله، والبيع من اليوم اللي بعده.</p><p>الصيانة بتقل 1% كل يوم لعبة (لحد 50%) وبتقلل الإنتاج، وتصلّحها بفلوس. ولكل ورشة 3 مستويات (+50% لكل مستوى). وفلوسها بتتحسب في الاحترام.</p>`],
+  ["factory", "الورش", () => `<p>من <b>العالم السفلي</b>. كل ورشة بتنتج صنف بضاعة لوحدها لحد 8 أيام لعبة وبعدها تقف. <b>اجمع الإنتاج</b> يدخل المخزن وتدفع تشغيله، والبيع من اليوم اللي بعده.</p><p>الصيانة بتقل 1% كل يوم لعبة (لحد 50%) وبتقلل الإنتاج، وتصلّحها بفلوس. ولكل ورشة 3 مستويات (+50% لكل مستوى)، والتطوير تقدر تخلّصه فورًا بالرصيد (10 للمستوى 2 و24 للمستوى 3، وبيقل كل ما الأيام تعدي). وفلوسها بتتحسب في الاحترام.</p>`],
   ["package", "المخزن والتجارة", () => `<p>اشتري بضاعة وهي رخيصة وبيعها وهي غالية. <b>المخزن من غير حد</b>: تشتري على قد فلوسك. السعر بيتغير كل يوم لعبة، والبيع من اليوم اللي بعد الشرا. ولما <b>مركب</b> ييجي الميناء بيشتري صنف بسعر عالي، بس بياخد من كل واحد بحد أقصى <b>500,000$ × مستواه</b>، والباقي يستنى المركب الجاي. وممكن تخسر لو السعر نزل.</p>
       <p>في <b>رصيف المراكب</b> (جوه العالم السفلي) تشوف المركب اللي راسي ومواعيد الجاية، وتقدر تدفع للقبطان بفلوس اللعبة علشان تعرف المركب الجاي عايز إيه.</p>`],
   ["landmark", "البنك والاستثمار", () => `<p>الإيداع بعمولة 5% والسحب ببلاش. والاستثمار بيقفل فلوسك أيام معينة ويرجعها بمكسب: 4% في 4 أيام، و15% في 12، و35% في 24.</p>`],
@@ -1047,13 +1055,13 @@ function render() {
 function wire() {
   const on = (selector, fn) => root.querySelectorAll(selector).forEach((el) => (el.onclick = () => fn(el.dataset)));
   on("[data-google]", () => act(() => api.google()));
-  on("[data-out]", () => act(async () => { await api.signOut(); me = null; last = null; screen = "home"; }));
+  on("[data-out]", () => act(async () => { await api.signOut(); me = null; last = null; screen = "home"; keepScreen("home"); }));
   root.querySelectorAll(".famous").forEach((el) => el.addEventListener("click", () => sfx("camera", 0.7)));
   on("[data-sound]", () => { toggleSound(); sfx("join"); render(); });
   on("[data-cls]", (d) => { picked.cls = d.cls; render(); });
   on("[data-sex]", (d) => { picked.female = d.sex === "f"; render(); });
   on("[data-go]", (d) => {
-    if (d.go === "profile") return profile.open();
+    if (d.go === "profile") { keepScreen("profile"); return profile.open(); }
     if (d.missionOp) { chosen = Number(d.missionOp); filter = "all"; listOpen = false; remember(); }
     return d.quick ? rob(Number(d.quick)) : go(d.go);
   });

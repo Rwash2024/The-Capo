@@ -136,6 +136,7 @@ export const api = {
   collectWorkshop: (id) => take(db.rpc("collect_workshop", { p_id: id })),
   repairWorkshop: (id) => take(db.rpc("repair_workshop", { p_id: id })),
   upgradeWorkshop: (id) => take(db.rpc("upgrade_workshop", { p_id: id })),
+  finishWorkshop: (id) => take(db.rpc("finish_workshop", { p_id: id })),
   gangBots: () => take(db.rpc("gang_bots")),
   streetSeen: () => take(db.rpc("street_seen")),
   streetJoin: (heist, times) => take(db.rpc("street_join", { p_heist: heist, p_times: times })),
