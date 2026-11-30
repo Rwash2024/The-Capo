@@ -349,6 +349,17 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 .d-stats .stat-wallet{cursor:pointer;border-color:var(--brass)}.d-stats .stat-wallet dd{color:var(--lamp)}
 .up-row{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;border-top:1px solid var(--rule);padding-top:8px}
 .up-stage{color:var(--lamp)}.d-panel .up-row{border-top:0;padding-top:0}
+/* the career ladder */
+.career-tabs{margin-bottom:10px}
+.opens{display:flex;flex-direction:column;gap:8px}.opens>div{display:flex;gap:10px;align-items:flex-start}.opens svg{width:18px;height:18px;flex:none;color:var(--lamp);margin-top:2px}
+.opens b{display:block;font-size:13px}.opens small{display:block;color:var(--dim);font-size:12px;line-height:1.6}
+.ladder{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:14px;border:1px solid var(--rule);background:linear-gradient(rgba(5,8,15,.82),rgba(5,8,15,.9)),url("art/scene-city.jpg") center/cover}
+.step{display:flex;align-items:center;gap:12px;text-align:start;padding:8px 10px;border-radius:12px;border:1px solid transparent;background:none}
+.step-dot{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;border:2px solid var(--rule);background:var(--night);color:var(--dim);font-weight:700}.step-dot svg{width:16px;height:16px}
+.step-name b{display:block;font-size:14.5px;color:var(--dim)}.step-name small{display:block;font-size:12px;color:var(--dim)}
+.step.done .step-dot{border-color:var(--green);color:var(--green)}.step.done .step-name b{color:var(--ink)}
+.step.now .step-dot{border-color:var(--lamp);background:var(--brass);color:#14110a}.step.now .step-name b,.step.next .step-name b{color:var(--lamp)}
+.step.next .step-dot{border-color:var(--brass);color:var(--lamp)}.step.sel{border-color:var(--brass);background:color-mix(in srgb,var(--brass) 14%,transparent)}
 /* a place that holds other places */
 .hub h2{display:flex;align-items:center;gap:8px;color:var(--lamp);margin:6px 0 12px}
 .hub-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;max-width:760px}

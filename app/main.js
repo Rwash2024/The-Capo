@@ -13,7 +13,7 @@ const DISTRICTS = { hara: "الحارة القديمة", port: "الميناء",
 // [screen or "" while not built yet, picture, focus, label]
 const TILES = [
   ["home", "district-hara", "50% 60%", "الرئيسية"], ["rob", "district-desert", "50% 40%", "السرقة"], ["cafe", "scene-cafe", "50% 60%", "القهوة"],
-  ["food", "scene-elders", "20% 60%", "المطعم"], ["hara", "scene-mentor", "50% 45%", "المهمات"], ["under", "district-black", "50% 40%", "العالم السفلي"],
+  ["food", "scene-elders", "20% 60%", "المطعم"], ["hara", "scene-mentor", "50% 45%", "المهمات"], ["path", "scene-city", "50% 35%", "المسيرة"], ["under", "district-black", "50% 40%", "العالم السفلي"],
   ["gang", "scene-gang", "50% 55%", "الشلّة"], ["projects", "scene-projects", "50% 60%", "المشاريع"], ["gym", "scene-gym", "50% 40%", "التدريب"],
   ["", "scene-arena", "50% 55%", "الحلبة"], ["", "scene-clinic", "50% 45%", "العيادة"], ["bank", "scene-bank", "55% 70%", "البنك"],
   ["", "scene-city", "45% 45%", "المدينة"], ["", "district-towers", "50% 30%", "الحرب"], ["rank", "district-towers", "50% 45%", "الترتيب"],
@@ -197,6 +197,7 @@ async function boot() {
 function go(to) {
   screen = to;
   last = null;
+  pathLevel = 0;
   scrollTo(0, 0);
   if (to === "gang") act(() => gang.refresh()).then(showScreen);
   else if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); await places.loadMedals(); await gang.refresh(); }).then(showScreen);
@@ -406,6 +407,46 @@ const gang = createGang({
   api, me: () => me, state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
   page: (...a) => page(...a), count: (...a) => count(...a), render: () => render(),
 });
+
+/* ---------- the career: the fifteen levels as a ladder. Respect is the only condition, and no level takes anything away ---------- */
+let pathLevel = 0; // the level opened on the ladder; 0 = the next one
+const careerTabs = () => `<div class="g-tabs career-tabs">${[["path", "السلّم"], ["hara", "المهمات"], ["badges", "الإنجازات"]]
+  .map(([k, label]) => `<button data-go="${k}" class="${screen === k ? "on" : ""}">${label}</button>`).join("")}</div>`;
+// everything a level opens, worked out from the game's own lists
+function levelOpens(n) {
+  const robberies = allOps.filter((o) => !o.special && o.min_level === n);
+  const districts = Object.keys(DISTRICTS).filter((k) => DISTRICT_LEVEL(k) === n).map((k) => DISTRICTS[k]);
+  const weapons = gear.filter((x) => x.min_level === n).map((x) => x.name);
+  const projects = places.projectList().filter((x) => x.min_level === n).map((x) => x.name);
+  return [
+    districts.length && ["map", "حي جديد", districts.join(" و")],
+    robberies.length && ["venetian-mask", "سرقات", robberies.map((o) => o.name).join("، ")],
+    weapons.length && ["swords", "في ورشة الأسطى", weapons.join("، ")],
+    projects.length && ["store", "مشاريع", projects.join("، ")],
+    n === 5 && ["users", "الشلّة", "تقدر تعمل شلّتك"],
+    n <= 10 && ["list-checks", "المهمات", "3 مهمات حارة جديدة"],
+    ["ticket", "الكوبونات", `أقصى عدد ${300 + (n - 1) * 20}`],
+  ].filter(Boolean);
+}
+function pathScreen() {
+  const top = levels.length ? levels[levels.length - 1].level : state.level;
+  const sel = levels.find((l) => l.level === (pathLevel || Math.min(top, state.level + 1))) || levels[0];
+  if (!sel) return careerTabs() + '<p class="dim">مقدرناش نوصل للمستويات. جرّب تاني بعد شوية.</p>';
+  const done = sel.level <= state.level, need = sel.respect;
+  const pct = need ? Math.min(100, (state.respect / need) * 100) : 100;
+  const node = (l) => {
+    const here = l.level === state.level, past = l.level < state.level, next = l.level === state.level + 1;
+    return `<button class="step${past ? " done" : here ? " now" : next ? " next" : ""}${l.level === sel.level ? " sel" : ""}" data-level="${l.level}" aria-pressed="${l.level === sel.level}">
+      <span class="step-dot num">${past ? icon("check") : l.level}</span><span class="step-name"><b>${esc(l.name)}</b><small>${past ? "خلصته" : here ? "انت هنا" : next ? `الجاي · ${Math.floor(Math.min(100, (state.respect / l.respect) * 100))}%` : `${fmt(l.respect)} احترام`}</small></span></button>`;
+  };
+  return careerTabs() + page("scene-city", "trending-up", "طريقك في البلد", "المسيرة", `انت مستوى <b class="num">${state.level}</b> · ${esc(levelName())} · احترامك <b class="num">${fmt(state.respect)}</b>`,
+    `<div class="d-panel"><h4>مستوى ${sel.level} · ${esc(sel.name)} <small>${done ? "وصلتله" : "لسه"}</small></h4>
+       <div class="lv-row"><span>احترام</span><div class="bar"><i style="width:${pct}%;--c:${done ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${fmt(Math.min(state.respect, need))}/${fmt(need)}</b></div>
+       ${done ? "" : `<p class="dim">فاضلك <b class="num">${fmt(Math.max(0, need - state.respect))}</b> احترام. الترقية بتحصل لوحدها.</p>`}
+       <div class="opens">${levelOpens(sel.level).map(([ic, label, text]) => `<div>${icon(ic)}<span><b>${label}</b><small>${esc(text)}</small></span></div>`).join("")}</div>
+       ${done ? "" : '<button class="mini" data-go="rob">روح اسرق وكبّر احترامك</button>'}</div>
+     <div class="ladder">${levels.map(node).join("")}</div>`);
+}
 
 /* ---------- places that hold other places ---------- */
 const hubCard = (attrs, art, pos, title, text, soon) => `<button class="hub-card${soon ? " soon" : ""}" ${attrs}><img src="art/${art}.jpg" style="object-position:${pos}" alt="">${soon ? "<em>قريب</em>" : ""}<b>${title}</b><small>${text}</small></button>`;
@@ -670,6 +711,7 @@ const GUIDE = [
       <p><b>سرقة الشلّة:</b> 3 أعضاء، كل واحد بـ 20 طاقة، وأي واحد منهم ينفّذ لما العدد يكمل. المكسب بيتقسم وجزء للخزنة، ولو فشلت اللي نفّذ بس بيتحجز. و<b>مهام الشلّة</b> 3 مهام كل يوم لعبة جوايزها للخزنة. ولو زميلك في الحجز تقدر تدفع كفالته من جيبك (وتاخد احترام)، أو الريس والدراع اليمين من الخزنة.</p>
       <p>لو خرجت أو اتطردت بتستنى يوم قبل ما تدخل شلّة تانية. ترتيب الشلل بمجموع احترام أعضائها. وبين الجولات الاسم والشعار بيفضلوا، والخزنة بتتصفر.</p>`],
   ["award", "الإنجازات والميداليات", () => `<p><b>الإنجازات</b> بتاخدها وانت بتلعب. و<b>الميداليات</b> بتتوزع لما الجولة تخلص: أول 3 بالاحترام، وأحسن واحد في كل شخصية وكل بلد، وملك السرقات، وأكبر خزنة. الاتنين شكل بس، مبيزوّدوش قوة. وشارة ⭐ من أبطال النهارده.</p>`],
+  ["trending-up", "المسيرة", () => `<p>مربع <b>المسيرة</b> فيه سلّم المستويات الـ15: دوس على أي مستوى تشوف محتاج كام احترام وهيفتحلك إيه. ومعاه المهمات والإنجازات. الاحترام هو الشرط الوحيد، ومفيش مستوى بياخد منك حاجة.</p>`],
   ["map", "مهمات الحارة", () => `<p>كل مستوى من 1 لـ 10 بيفتح 3 مهمات بجوايز، وفيه تحديات كبيرة على مدار الجولة بتدّي <b>رصيد</b> كمان. اللي عملته قبل كده محسوب.</p>`],
   ["store", "المشاريع", () => `<p>اشتري مشروع يجيبلك فلوس كل يوم لعبة، ولمّ الإيراد قبل ما يعدي 4 أيام. كل وحدة جديدة أغلى، والفلوس اللي بتحطها بتزوّد احترامك.</p>
       <p><b>التطوير:</b> 6 مراحل لكل مشروع (+25% دخل لكل مرحلة)، و5 توسيعات للمخزن. المرحلة رقم كذا بتاخد كذا يوم لعبة، وتطوير واحد في المرة. وتقدر تخلّصه على طول بالرصيد.</p>`],
@@ -808,9 +850,9 @@ function render() {
   else if (!me.country) root.innerHTML = completeScreen();
   else {
     const asleep = left(state.asleep_until);
-    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, under: underScreen, more: moreScreen, workshop: workshopScreen, gym: gymScreen, ...places.screens, rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
+    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, under: underScreen, more: moreScreen, path: pathScreen, workshop: workshopScreen, gym: gymScreen, ...places.screens, hara: () => careerTabs() + places.screens.hara(), badges: () => careerTabs() + places.screens.badges(), rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
     let body;
-    if (roundOver() && !["home", "rank", "players", "guide", "badges", "more", "wallet"].includes(screen)) body = places.roundEndScreen();
+    if (roundOver() && !["home", "rank", "players", "guide", "badges", "more", "wallet", "path"].includes(screen)) body = places.roundEndScreen();
     else if (left(state.jail_until) && ["rob", "cafe", "food"].includes(screen)) body = jailScreen();
     else body = views[screen]();
     root.innerHTML = miniBar() + topBar() + hud() + tiles()
@@ -849,6 +891,7 @@ function wire() {
   if (screen === "guide") markGuide();
   // the guide's contents jump inside the page without changing the address
   root.querySelectorAll(".guide-toc a").forEach((a) => (a.onclick = (e) => { e.preventDefault(); document.querySelector(a.getAttribute("href"))?.scrollIntoView({ block: "start", behavior: "smooth" }); }));
+  on("[data-level]", (d) => { pathLevel = Number(d.level); render(); root.querySelector(".career-tabs")?.scrollIntoView({ block: "start" }); });
   on("[data-link]", (d) => location.assign(d.link));
   on("[data-soon]", (d) => toast(d.soon + ": لسه بنبنيه، قريب."));
   on("[data-filter]", (d) => { filter = d.filter; listOpen = false; last = null; render(); });

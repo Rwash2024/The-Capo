@@ -257,5 +257,5 @@ export function createPlaces(g) {
     on("[data-take]", () => run(async () => { const r = await g.api.collectInvestment(); g.setState(r.state); sfx("cash"); toast(`رجعلك ${fmt(r.amount)}$`); }));
   }
 
-  return { balance, load, refresh, loadMedals, wire, roundEndScreen, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, harbor: harborScreen, wallet: walletScreen, bank: bankScreen, badges: badgesScreen } };
+  return { projectList: () => projects, balance, load, refresh, loadMedals, wire, roundEndScreen, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, harbor: harborScreen, wallet: walletScreen, bank: bankScreen, badges: badgesScreen } };
 }
