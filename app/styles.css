@@ -470,3 +470,9 @@ body.calm *,body.calm *::after{animation:none!important;transition:none!importan
 .famous{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px;border-radius:12px;color:var(--ink);cursor:pointer;border:2px solid var(--lamp);background:color-mix(in srgb,var(--lamp) 10%,var(--night))}
 .famous img{width:86px;height:86px;border-radius:50%;object-fit:cover;border:3px solid currentColor}.famous small{font-weight:700;font-size:14px;color:var(--lamp)}.famous span{font-size:12px;color:var(--dim)}
 .famous.wanted{border:2px dashed #c9a36a;background:#2a2016}.famous.wanted small{color:#ff8a6a;font-size:17px}.famous.wanted img{border-radius:6px;filter:sepia(.7)}
+/* the owner found it too big: everything on the plate a step smaller */
+.prize-news{padding:10px 12px;gap:10px}
+.pn-txt{gap:4px}.pn-txt>b{font-size:15px}.pn-txt>b svg{width:16px;height:16px}.pn-txt small{font-size:11px}
+.pn-board{gap:1px;padding:6px 8px;font-size:11.5px;line-height:1.55}.pn-board>span:first-child{font-size:12.5px}
+.pn-cup{width:88px;height:88px}
+@media (max-width:520px){.pn-cup{width:64px;height:64px}}
