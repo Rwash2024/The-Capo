@@ -529,7 +529,7 @@ const BOARDS = {
 const boardList = ({ kind, title, places: list }) => `<span class="pn-board ${kind}"><span>${title}</span>${list.map(([money, perk], i) => `<span><b class="num">#${i + 1}</b> <b class="num">${fmt(money)}</b> رصيد · ${perk}</span>`).join("")}</span>`;
 const evCard = (to, art, tag, title, text, cls = "", extra = "") => `<button class="nc ev${cls}" data-go="${to}"${extra}><img class="nc-img" src="art/${art}.jpg" alt=""><span class="nc-txt"><small>${tag}</small><b>${title}</b><span>${text}</span></span><i class="nc-go">‹</i></button>`;
 // the prizes close the newspaper, so everyone keeps them in sight until the round ends
-const CUP = '<svg class="pn-cup" viewBox="0 0 64 64" aria-hidden="true"><path fill="#f2c46b" d="M18 6h28v14c0 9-6 16-14 16s-14-7-14-16z"/><path fill="none" stroke="#c8902f" stroke-width="4" d="M18 11H8c0 10 5 15 12 15M46 11h10c0 10-5 15-12 15"/><path fill="#c8902f" d="M28 35h8v11h-8z"/><path fill="#f2c46b" d="M20 46h24v5H20z"/><path fill="#7a4a24" d="M17 51h30v8H17z"/><path fill="#fff3cd" d="M24 10h4v12c0 4 2 7 4 8-5-1-8-5-8-10z"/></svg>';
+const CUP = '<img class="pn-cup" src="art/trophy.png" alt="">';
 function prizeNews() {
   const ends = round && new Date(round.ends_at), days = ends ? Math.max(0, Math.ceil((ends - Date.now()) / 864e5)) : 0;
   return `<button class="prize-news" data-go="rank"><span class="pn-txt">
@@ -794,7 +794,7 @@ function facePicker() {
   return `<div class="d-panel"><h4>صورتك <small>شكل بس، الكل بيشوفها</small></h4>
     ${mine ? `<div class="own-photo"><img src="${face(me.class, me.female, me.avatar)}" alt=""><span>دي صورتك اللي رفعتها. دوس على أي صورة تحت لو عايز تشيلها.</span></div>` : ""}
     <label class="mini upload">${icon("upload")} ${mine ? "غيّر صورتك" : "ارفع صورتك"}<input type="file" accept="image/*" data-photo hidden></label>
-    <div class="face-grid">${choice("", "صورة شخصيتي")}${Object.entries(FACES).map(([k, v]) => choice(k, v)).join("")}</div></div>`;
+    <div class="face-grid">${choice("", "صورة شخصيتي")}${Object.entries(FACES).filter(([k]) => k !== "legend" || placeOf(me.name) === 5).map(([k, v]) => choice(k, v)).join("")}</div></div>`;
 }
 
 // pick how your name looks to everyone. Free while testing, a store item later

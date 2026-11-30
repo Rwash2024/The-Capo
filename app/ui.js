@@ -9,7 +9,7 @@ export const clock = (s) => (s >= 3600 ? Math.floor(s / 3600) + ":" + String(Mat
 
 const CLASS_ART = { "الحرامي": "thief", "البلطجي": "bully", "التاجر": "merchant", "المخلّص": "fixer" };
 // extra portraits a player can pick instead of the character's own
-export const FACES = { boss: "المعلّم", hood: "ابن الليل", hat: "أبو برنيطة", cap: "الكابتن", sharp: "القنّاص", pasha: "الباشا" };
+export const FACES = { boss: "المعلّم", hood: "ابن الليل", hat: "أبو برنيطة", cap: "الكابتن", sharp: "القنّاص", pasha: "الباشا", legend: "كبير البلد" };
 // a player's picture: their own upload ("p/..."), one of the drawn portraits, or their character's
 export const face = (cls, female, avatar) => (avatar?.startsWith("p/") ? `${SUPABASE_URL}/storage/v1/object/public/avatars/${encodeURI(avatar.slice(2))}`
   : FACES[avatar] ? `art/face-${avatar}.jpg` : `art/avatar-${CLASS_ART[cls] || "thief"}-${female ? "f" : "m"}.jpg`);
