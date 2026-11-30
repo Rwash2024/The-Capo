@@ -97,7 +97,7 @@ export function createPlaces(g) {
   // a countdown to the start of a game day
   const until = (day) => { const at = g.dayStart(day); return at ? `<b class="num" data-until="${at}">${clock(left(at))}</b>` : ""; };
   function harborScreen() {
-    const head = (sub, body) => g.page("district-port", "ship", "المراكب بتيجي وتمشي", "رصيف المراكب", sub, body);
+    const head = (sub, body) => g.page(quay?.now ? "district-port" : "scene-quay", "ship", "المراكب بتيجي وتمشي", "رصيف المراكب", sub, body);
     if (!quay?.next) return head("", '<p class="dim">مقدرناش نوصل للرصيف. جرّب تاني بعد شوية.</p><button class="mini" data-go="harbor">حدّث</button>');
     const m = market.find((x) => x.good_id === quay.now), next = quay.next[0];
     const docked = quay.now
@@ -109,7 +109,7 @@ export function createPlaces(g) {
     const rows = quay.next.map((n) => `<div class="log-row"><span>${icon("ship")} يوم <b class="num">${n.day}</b> · ${n.good_id ? `عايز <b>${esc(goodName(n.good_id))}</b>` : "عايز إيه؟ محدش يعرف"}</span><small>بعد ${until(n.day)}</small></div>`).join("");
     const poor = next && S().cash < quay.tip_price;
     const tip = !next ? "" : next.good_id ? '<p class="dim">القبطان قالك على المركب الجاي. اشتري البضاعة وهي رخيصة قبل ما يوصل.</p>'
-      : `<button class="refill" data-tip ${poor ? "disabled" : ""}>${icon("message-circle-question")}<span><b>معلومة من القبطان</b><small>${fmt(quay.tip_price)}$ · تعرف المركب الجاي عايز إيه${poor ? " · فلوسك مش كفاية" : ""}</small></span></button>`;
+      : `<img class="captain" src="art/scene-captain.jpg" alt="القبطان"><button class="refill" data-tip ${poor ? "disabled" : ""}>${icon("message-circle-question")}<span><b>معلومة من القبطان</b><small>${fmt(quay.tip_price)}$ · تعرف المركب الجاي عايز إيه${poor ? " · فلوسك مش كفاية" : ""}</small></span></button>`;
     return head(`النهارده يوم <b class="num">${quay.day}</b>`,
       `${docked}<div class="d-panel"><h4>المراكب الجاية</h4>${rows || '<p class="dim">مفيش مراكب تانية في الجولة دي.</p>'}</div>${tip}
        <p class="dim">المركب بيشتري صنف واحد بسعر عالي، ويوم لعبة واحد بس. والبضاعة اللي اشتريتها النهارده متتباعش غير من بكرة.</p>
@@ -180,7 +180,7 @@ export function createPlaces(g) {
     });
     on("[data-sell-good]", (d) => run(async () => { const r = await g.api.sellGoods(Number(d.sellGood)); g.setState(r.state); sfx("cash"); toast(`بعت بـ ${fmt(r.amount)}$ (${r.profit >= 0 ? "مكسب" : "خسارة"} ${fmt(Math.abs(r.profit))}$)`, r.profit >= 0); }));
     on("[data-tip]", async () => {
-      if (await g.ask("معلومة من القبطان", `<p>بـ ${money(quay.tip_price)}، هتعرف المركب الجاي عايز إيه.</p>`, "ادفع", "لأ"))
+      if (await g.ask("معلومة من القبطان", `<img class="captain" src="art/scene-captain.jpg" alt=""><p>بـ ${money(quay.tip_price)}، هتعرف المركب الجاي عايز إيه.</p>`, "ادفع", "لأ"))
         run(async () => { const r = await g.api.buyTip(); g.setState(r.state); sfx("cash"); toast(`المركب الجاي عايز ${goodName(r.good_id)}`); });
     });
     on("[data-deposit]", () => move(1));

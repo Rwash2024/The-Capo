@@ -414,7 +414,7 @@ const underScreen = () => hubScreen("moon-star", "العالم السفلي", [
   hubCard('data-go="workshop"', "scene-workshop", "65% 60%", "السوق السودا", "سلاح ودرع بفلوس اللعبة"),
   hubCard('data-soon="رجالتك"', "scene-gang", "50% 55%", "رجالتك", "شغّل ناس يجيبولك دخل", true),
   hubCard('data-go="store"', "district-port", "50% 40%", "البضاعة المهربة", "اشتري رخيص وبيع غالي"),
-  hubCard('data-go="harbor"', "district-port", "80% 75%", "رصيف المراكب", "مواعيد المراكب ومعلومة القبطان"),
+  hubCard('data-go="harbor"', "scene-quay", "50% 70%", "رصيف المراكب", "مواعيد المراكب ومعلومة القبطان"),
 ]);
 const moreScreen = () => hubScreen("ellipsis", "المزيد", [
   hubCard('data-go="guide"', "scene-mentor", "50% 45%", "إزاي تلعب", "كل اللي محتاجه علشان تبدأ"),
