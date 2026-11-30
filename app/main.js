@@ -1,6 +1,6 @@
 // The Capo, phase 1. The screens only show what the server says; nothing here changes money or energy.
 // window.CAPO_API lets a local test swap in a fake server.
-import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag, EFFECTS, nameTag, winnerRank, FACES, intro } from "./ui.js";
+import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag, EFFECTS, nameTag, placeOf, FACES, intro } from "./ui.js";
 
 import { createPlaces } from "./places.js";
 import { createGang } from "./gang.js";
@@ -496,7 +496,7 @@ const street = createStreet({
 
 const fights = createFights({
   api, state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
-  page: (...a) => page(...a), count: (...a) => count(...a), render: () => render(), balance: () => places.balance(),
+  page: (...a) => page(...a), count: (...a) => count(...a), render: () => render(), balance: () => places.balance(), perks: () => places.perks(),
 });
 
 // above the robbery picker: what the player is working towards, so every job shows its point
@@ -511,9 +511,39 @@ function goalsPanel() {
 /* ---------- screens ---------- */
 // the events of the day, each with its picture: what is happening now and where to go for it. No dice, no luck games
 const EVENT_ART = { normal: "district-hara", crackdown: "scene-jail", season: "district-towers", slump: "scene-cafe", amnesty: "scene-jail", cafe_deal: "scene-cafe", final: "scene-city" };
-// the same prizes the server pays when the round ends
-const PRIZES = [3000, 2000, 1000, 500, 500];
+// the same prizes the server pays when the round ends. Each place wins something of its own
+const BOARDS = {
+  respect: { kind: "overall", title: "أبطال الاحترام", places: [
+    [3000, "يسمّي صيدة النهارده، وكارت باسمه قدام الكل، وإطار دهبي وتأثير «تاج البطل»"],
+    [2000, "معلومة القبطان ببلاش، وإطار فضي"],
+    [1000, "5 مرات «خلّص دلوقتي» ببلاش، وإطار برونزي"],
+    [500, "تغيير اسم زيادة"],
+    [500, "صورة مميزة محدش غيره يختارها"]] },
+  scam: { kind: "scam", title: "أوائل النصابين", places: [
+    [2000, "بوستر «مطلوب القبض عليه» بصورته قدام الكل، وإطار أحمر"],
+    [1500, "10 مرات خروج من الحجز ببلاش، وإطار بنفسجي"],
+    [800, "10 مرات خروج من المستشفى ببلاش، وإطار أزرق"],
+    [400, "علاج كامل ببلاش مرة كل يوم"],
+    [250, "تأثير اسم «وش الليل»"]] },
+};
+const boardList = ({ kind, title, places: list }) => `<span class="pn-board ${kind}"><span>${title}</span>${list.map(([money, perk], i) => `<span><b class="num">#${i + 1}</b> <b class="num">${fmt(money)}</b> رصيد · ${perk}</span>`).join("")}</span>`;
 const evCard = (to, art, tag, title, text, cls = "", extra = "") => `<button class="nc ev${cls}" data-go="${to}"${extra}><img class="nc-img" src="art/${art}.jpg" alt=""><span class="nc-txt"><small>${tag}</small><b>${title}</b><span>${text}</span></span><i class="nc-go">‹</i></button>`;
+// the prizes close the newspaper, so everyone keeps them in sight until the round ends
+const CUP = '<svg class="pn-cup" viewBox="0 0 64 64" aria-hidden="true"><path fill="#f2c46b" d="M18 6h28v14c0 9-6 16-14 16s-14-7-14-16z"/><path fill="none" stroke="#c8902f" stroke-width="4" d="M18 11H8c0 10 5 15 12 15M46 11h10c0 10-5 15-12 15"/><path fill="#c8902f" d="M28 35h8v11h-8z"/><path fill="#f2c46b" d="M20 46h24v5H20z"/><path fill="#7a4a24" d="M17 51h30v8H17z"/><path fill="#fff3cd" d="M24 10h4v12c0 4 2 7 4 8-5-1-8-5-8-10z"/></svg>';
+function prizeNews() {
+  const ends = round && new Date(round.ends_at), days = ends ? Math.max(0, Math.ceil((ends - Date.now()) / 864e5)) : 0;
+  return `<button class="prize-news" data-go="rank"><span class="pn-txt">
+    <b>${icon("trophy")} اكسب رصيد آخر الجولة!</b>
+    <small>${days ? `فاضل ${count(days, "يوم", "أيام")} على آخر الجولة` : "آخر يوم في الجولة"} · دوس وشوف انت فين. المزايا للجولة الجاية.</small>
+    ${boardList(BOARDS.respect)}${boardList(BOARDS.scam)}</span>${CUP}</button>`;
+}
+function famous() {
+  const all = places.medals(), last = Math.max(0, ...all.map((x) => x.round_no));
+  const of = (kind) => all.find((x) => x.round_no === last && x.kind === kind && x.rank === 1);
+  const poster = (x, cls, tag, text) => x ? `<button class="famous ${cls}" data-profile="${esc(x.name)}"><small>${tag}</small><img src="${face(x.class, x.female, ranks.find((r) => r.name === x.name)?.avatar)}" alt=""><b>${esc(x.name)}</b><span>${text}</span></button>` : "";
+  const cards = poster(of("overall"), "champ", "بطل الجولة", "كبير البلد لحد ما الجولة الجاية تخلص") + poster(of("scam"), "wanted", "مطلوب القبض عليه", "كبير النصابين. اللي يشوفه ياخد باله من جيبه");
+  return cards ? `<div class="famous-row">${cards}</div>` : "";
+}
 function dayNews() {
   const e = ev(), c = catchOp(), ends = dayEnds(), q = places.quay(), next = q?.next?.[0];
   const left6 = ends ? `<b class="num" data-until="${ends}">${clock(left(ends))}</b>` : "";
@@ -525,7 +555,6 @@ function dayNews() {
       ${c ? evCard("rob", `district-${c.district}`, "صيدة النهارده · بس لحد آخر اليوم", esc(c.name), isOpen(c) ? `فرصتك ${chanceOf(c)}% · حوالي ${fmt(average(c))}$ (مكسب ×2)` : `بتتفتح في مستوى ${c.min_level}`, " ev-hot", ` data-mission-op="${c.id}"`) : ""}
       ${ship}
       ${evCard("street", "scene-gang", "شلل الشارع", "ناقصهم رجالة", "سرقات جماعية بفلوس واحترام أكبر، من غير ما تكون في شلّة.")}
-      ${evCard("rank", "scene-elders", `جوايز الجولة · يوم ${roundDay()} من ${roundDays()}`, `الأول ياخد ${fmt(PRIZES[0])} رصيد`, "أول خمسة بالاحترام وأول خمسة نصابين ليهم جوايز لما الجولة تخلص.", " wide shine")}
     </div>`;
 }
 
@@ -536,6 +565,7 @@ function homeScreen() {
   return `<div class="home">
     <article class="paper">
       <div class="news-mast"><h3>جريدة البلد</h3><small>دوس على أي خبر تروح لمكانه</small></div>
+      ${famous()}
       ${dayNews()}
       ${heroesBox()}
       <div class="nc-grid">
@@ -544,6 +574,7 @@ function homeScreen() {
         ${card("cafe", "scene-cafe", "القهوة", "الطاقة خلصت؟", "15 مشروب، كل طلب بكوبون")}
         ${card("food", "scene-elders", "المطعم", "أكلة تشحن أكتر", "15 أكلة بالفلوس، بس بتشبّع")}
       </div>
+      ${prizeNews()}
     </article>
     <aside class="side">
       ${welcomeCard()}
@@ -736,13 +767,11 @@ function rankCard(r, big) {
     <span class="rk-who"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} - ${r.level}${r.medals ? ` · 🏅 ${r.medals}` : ""}</small><small>الاحترام: <span class="num">${fmt(r.respect)}</span></small></span>
     ${rankTab === "respect" ? "" : `<span class="rk-val"><b class="num">${fmt(r.value)}</b><small>${unit}</small></span>`}</div>`;
 }
-const prizePanel = () => `<div class="d-panel prizes"><h4>جوايز آخر الجولة <small>بالاحترام، وبأوائل النصابين</small></h4>
-  ${[["🥇 الأول", "إطار دهبي، ولقب «البطل»، وتأثير اسم «تاج البطل»"], ["🥈 التاني", "إطار فضي، ولقب «الوصيف»، وتغيير اسم زيادة"], ["🥉 التالت", "إطار برونزي ولقب «التالت»"], ["الرابع", "ميدالية في ملفك"], ["الخامس", "ميدالية في ملفك"]]
-    .map(([place, perk], i) => `<div class="log-row"><span><b>${place}</b> · ${perk}</span><b class="num">${fmt(PRIZES[i])} رصيد</b></div>`).join("")}</div>`;
+const prizePanel = (tab) => `<div class="d-panel prizes"><h4>جوايز آخر الجولة <small>المزايا للجولة الجاية</small></h4>${boardList(BOARDS[tab])}</div>`;
 function rankScreen() {
   const tabs = `<div class="g-tabs rank-tabs">${RANK_KINDS.map(([k, label]) => `<button data-rank-tab="${k}" class="${rankTab === k ? "on" : ""}">${label}</button>`).join("")}</div>`;
   const head = (body) => page("scene-elders", "trophy", `الجولة الأولى · يوم ${roundDay()} من ${roundDays()}`, "الترتيب", "مين الكبير في البلد النهارده", tabs + body);
-  if (rankTab === "scam") return head(`${prizePanel()}${scammers.screen()}<button class="mini" data-go="rank">حدّث الترتيب</button>`);
+  if (rankTab === "scam") return head(`${prizePanel("scam")}${scammers.screen()}<button class="mini" data-go="rank">حدّث الترتيب</button>`);
   if (rankTab === "gangs") {
     return head(`<div class="list one">${gangRanks.map((g, i) => `<div class="rk-card"><b class="rk-no num">#${i + 1}</b><span class="rk-who"><b>${esc(g.name)}</b><small>الريس ${esc(g.boss || "")} · ${g.members}/${g.cap}</small></span><span class="rk-val"><b class="num">${fmt(g.respect)}</b><small>احترام</small></span></div>`).join("") || '<p class="dim">لسه مفيش شلل.</p>'}</div>`);
   }
@@ -754,7 +783,7 @@ function rankScreen() {
       <select data-rank-level aria-label="المستوى">${option("", "كل المستويات", rankBy.level)}${levels.map((l) => option(l.level, `مستوى ${l.level}`, rankBy.level)).join("")}</select>
       <form class="rk-search" data-rank-form><input class="text-in" data-rank-search maxlength="16" value="${esc(rankBy.search)}" placeholder="ابحث عن لاعب" aria-label="ابحث عن لاعب"><button class="mini" type="submit">دوّر</button></form></div>`;
   const top = rows.filter((r) => r.rank <= 3), rest = rows.filter((r) => r.rank > 3);
-  return head(`${rankTab === "respect" ? prizePanel() : ""}${filters}${top.length ? `<div class="rk-podium">${top.map((r) => rankCard(r, true)).join("")}</div>` : ""}
+  return head(`${rankTab === "respect" ? prizePanel("respect") : ""}${filters}${top.length ? `<div class="rk-podium">${top.map((r) => rankCard(r, true)).join("")}</div>` : ""}
     <div class="rk-rest">${rest.map((r) => rankCard(r)).join("")}</div>${rows.length ? "" : '<p class="dim">مفيش حد بالمواصفات دي.</p>'}<button class="mini" data-go="rank">حدّث الترتيب</button>`);
 }
 
@@ -772,7 +801,7 @@ function facePicker() {
 function effectPicker() {
   const choice = (key, label) => `<button class="fx-choice${(me.name_effect || "") === key ? " on" : ""}" data-effect="${key}" aria-pressed="${(me.name_effect || "") === key}">${nameTag(me.name, key)}<small>${label}</small></button>`;
   return `<div class="d-panel"><h4>تأثير اسمك <small>ببلاش في فترة التجربة، ومبيزوّدش قوة</small></h4>
-    <div class="fx-grid">${choice("", "من غير")}${Object.entries(EFFECTS).filter(([k]) => k !== "crown" || winnerRank(me.name) === 1).map(([k, v]) => choice(k, v)).join("")}</div></div>`;
+    <div class="fx-grid">${choice("", "من غير")}${Object.entries(EFFECTS).filter(([k]) => (k !== "crown" || placeOf(me.name) === 1) && (k !== "bandit" || placeOf(me.name, "scam") === 5)).map(([k, v]) => choice(k, v)).join("")}</div></div>`;
 }
 
 /* ---------- "how to play": the beginner's guide, in our words and our real rules. Keep in step with the server ---------- */
@@ -815,7 +844,7 @@ const GUIDE = [
       <p><b>الريس</b> يقبل ويدعي ويطرد ويسحب من الخزنة ويحل الشلّة. <b>الدراع اليمين</b> (واحد بس) يقبل ويدعي. وأي عضو يتبرّع للخزنة، وكل حركة بتتسجل والأعضاء كلهم شايفينها.</p>
       <p><b>سرقة الشلّة:</b> 3 أعضاء، كل واحد بـ 20 طاقة، وأي واحد منهم ينفّذ لما العدد يكمل. المكسب بيتقسم وجزء للخزنة، ولو فشلت اللي نفّذ بس بيتحجز. و<b>مهام الشلّة</b> 3 مهام كل يوم لعبة جوايزها للخزنة. ولو زميلك في الحجز تقدر تدفع كفالته من جيبك (وتاخد احترام)، أو الريس والدراع اليمين من الخزنة.</p>
       <p>لو خرجت أو اتطردت بتستنى يوم قبل ما تدخل شلّة تانية. ترتيب الشلل بمجموع احترام أعضائها. وبين الجولات الاسم والشعار بيفضلوا، والخزنة بتتصفر.</p>`],
-  ["award", "الإنجازات والميداليات", () => `<p><b>جوايز آخر الجولة</b> لأول 5 بالاحترام ولأول 5 نصابين: ${PRIZES.map(fmt).join(" و")} رصيد، ومعاها إطارات وألقاب. التفاصيل فوق صفحة الترتيب.</p><p><b>الإنجازات</b> بتاخدها وانت بتلعب. و<b>الميداليات</b> بتتوزع لما الجولة تخلص: أول 3 بالاحترام، وأحسن واحد في كل شخصية وكل بلد، وملك السرقات، وأكبر خزنة. الاتنين شكل بس، مبيزوّدوش قوة. وشارة ⭐ من أبطال النهارده.</p>`],
+  ["award", "الإنجازات والميداليات", () => `<p><b>جوايز آخر الجولة</b> لأول 5 بالاحترام ولأول 5 نصابين: رصيد، وكل مركز ليه ميزة مختلفة للجولة الجاية. التفاصيل في الرئيسية وفوق صفحة الترتيب.</p><p><b>الإنجازات</b> بتاخدها وانت بتلعب. و<b>الميداليات</b> بتتوزع لما الجولة تخلص: أول 3 بالاحترام، وأحسن واحد في كل شخصية وكل بلد، وملك السرقات، وأكبر خزنة. الاتنين شكل بس، مبيزوّدوش قوة. وشارة ⭐ من أبطال النهارده.</p>`],
   ["trending-up", "المسيرة", () => `<p>مربع <b>المسيرة</b> فيه سلّم المستويات الـ15: دوس على أي مستوى تشوف شروطه وهيفتحلك إيه. ومعاه المهمات والإنجازات. مفيش مستوى بياخد منك حاجة.</p>`],
   ["map", "مهمات الحارة", () => `<p>كل مستوى من 1 لـ 10 بيفتح 3 مهمات بجوايز، وفيه تحديات كبيرة على مدار الجولة بتدّي <b>رصيد</b> كمان. اللي عملته قبل كده محسوب.</p>`],
   ["store", "المشاريع", () => `<p>اشتري مشروع يجيبلك فلوس كل يوم لعبة، ولمّ الإيراد قبل ما يعدي 4 أيام. كل وحدة جديدة أغلى. والمشاريع بتتحسب في احترامك، وعدد وحداتها شرط للمستوى.</p>

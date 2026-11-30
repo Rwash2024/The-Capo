@@ -68,6 +68,7 @@ export const api = {
   achievements: () => take(db.from("achievements").select("*").order("id")),
   myAchievements: () => take(db.rpc("my_achievements")),
   medals: () => take(db.rpc("medals_list")),
+  myPerks: () => take(db.rpc("my_perks")),
   setAvatar: (avatar) => take(db.rpc("set_avatar", { p_avatar: avatar })),
   // a new file every time (so no phone shows an old copy), then the older ones are removed
   async uploadPhoto(uid, blob) {

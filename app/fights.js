@@ -64,6 +64,8 @@ export function createFights(g) {
 
   // the wait can be bought with رصيد, twice a day: time, never strength
   function skipButton() {
+    const free = g.perks()[hurt() ? "hospital" : "jail"] || 0;
+    if (free) return `<button class="big alt" data-skip>اخرج دلوقتي · ببلاش</button><small class="dim">من جوايزك. باقيلك ${free}.</small>`;
     const used = info && !info.skips_left, poor = g.balance() < SKIP_PRICE;
     return `<button class="big alt" data-skip ${used || poor ? "disabled" : ""}>اخرج دلوقتي · ${SKIP_PRICE} رصيد</button>
       <small class="dim">${used ? "استخدمتها مرتين النهارده." : poor ? `معاك ${fmt(g.balance())} رصيد بس.` : `مرتين في اليوم بالكتير. معاك ${fmt(g.balance())} رصيد.`}</small>`;
@@ -124,7 +126,7 @@ export function createFights(g) {
         run(async () => { const r = await g.api.clinic(full); g.setState(r.state); last = null; sfx("cash"); toast("بالشفا"); });
     });
     on("[data-skip]", async () => {
-      if (await g.ask("تخرج دلوقتي؟", `<p>بـ <b class="num">${SKIP_PRICE}</b> رصيد.</p>`, "اخرج", "لأ"))
+      if (await g.ask("تخرج دلوقتي؟", g.perks()[hurt() ? "hospital" : "jail"] ? "<p>من جوايزك، ببلاش.</p>" : `<p>بـ <b class="num">${SKIP_PRICE}</b> رصيد.</p>`, "اخرج", "لأ"))
         run(async () => { const r = await g.api.skipWait(); g.setState(r.state); last = null; sfx("cash"); toast("خرجت"); });
     });
   }
