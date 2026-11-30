@@ -491,7 +491,7 @@ const moreScreen = () => hubScreen("ellipsis", "المزيد", [
 
 const street = createStreet({
   api, me: () => me, state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
-  page: (...a) => page(...a), count: (...a) => count(...a), render: () => render(),
+  page: (...a) => page(...a), count: (...a) => count(...a), render: () => render(), refill: () => refillButton(),
 });
 
 const fights = createFights({

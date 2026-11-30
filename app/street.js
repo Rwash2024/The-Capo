@@ -11,13 +11,15 @@ const crewName = (id, times) => CREWS[id]?.[times === 5 ? 1 : 0] || "رجالة 
 
 // g: what main.js lends us (api, me, state(), setState, act, ask, page, render)
 export function createStreet(g) {
-  let board = null, bots = null, open = null, last = null;
-  const agreed = new Set(); // the five-times warning is asked once for each crew
+  let board = null, bots = null, browsing = false, last = null;
   const S = () => g.state();
 
   async function refresh() {
     [board, bots] = await Promise.all([g.api.streetBoard().catch(() => board), g.api.botBoard().catch(() => bots)]);
   }
+  // the crew I belong to is kept by the server, so leaving the page and coming back finds it
+  const mine = () => bots?.member;
+  const inCrew = (id, times) => mine()?.heist === id && mine()?.times === times;
   const seated = (id, times) => !!bots?.seats?.some((x) => x.heist === id && x.times === times);
   const heistOf = (id) => board?.heists.find((h) => h.id === id);
 
@@ -32,7 +34,7 @@ export function createStreet(g) {
       ${b.strong ? "" : line("triangle-alert", `قوتك ${fmt(board.power)}، لسه قليلة`, " bad")}
       ${line("banknote", `${fmt(b.share)}$ لكل مرة`)}
       ${line("biceps-flexed", "نقطة مهارة لكل مرة")}
-      <button class="mini${seated(h.id, times) ? " claim" : ""}" data-crew="${h.id}" data-times="${times}" ${b.strong ? "" : "disabled"}>${seated(h.id, times) ? "قبلت · ادخل" : "انضم"}</button></div>`;
+      <button class="mini${inCrew(h.id, times) ? " claim" : ""}" data-crew="${h.id}" data-times="${times}" ${b.strong ? "" : "disabled"}>${inCrew(h.id, times) ? "انت عضو · ادخل" : "انضم"}</button></div>`;
   }
 
   /* ---------- one crew: how full it is, who is in, accept then run ---------- */
@@ -53,27 +55,31 @@ export function createStreet(g) {
   function crewView(h, times) {
     const inside = seated(h.id, times), n = inside ? h.members : h.members - 1, pct = Math.round((n / h.members) * 100), need = ENERGY * times;
     const action = inside
-      ? `<button class="big" data-crew-run="${h.id}" data-times="${times}">نفّذ السرقة · فرصتكم ${bots.street[h.id].chance}%</button><button class="mini" data-crew-leave="${h.id}" data-times="${times}">انسحب (طاقتك بترجع)</button>`
-      : `<button class="big" data-crew-accept="${h.id}" data-times="${times}" ${S().energy < need ? "disabled" : ""}>${S().energy < need ? "الطاقة مش كفاية" : `اقبل · ${need} طاقة`}</button>`;
-    return `<button class="mini" data-crew-back>كل العصابات</button>
-      <div class="d-panel heist"><h4>${crewName(h.id, times)} <small>${esc(h.name)}</small></h4>
+      ? `<button class="big" data-crew-run="${h.id}" data-times="${times}">نفّذ السرقة · فرصتكم ${bots.street[h.id].chance}%</button><button class="mini" data-crew-leave="${h.id}" data-times="${times}">انسحب من السرقة دي (طاقتك بترجع)</button>`
+      : `<button class="big" data-crew-accept="${h.id}" data-times="${times}" ${S().energy < need ? "disabled" : ""}>${S().energy < need ? `الطاقة مش كفاية (محتاج ${need})` : `اقبل · ${need} طاقة`}</button>`;
+    return `<div class="d-panel heist"><h4>${crewName(h.id, times)} <small>${esc(h.name)}</small></h4>
         <div class="bar crew-bar vc-bar"><i style="width:${pct}%;--c:var(--green)"></i></div>
         <p class="crew-count">المشاركين <b class="num">${n}/${h.members}</b>${times > 1 ? " · هتتنفذ 5 مرات" : ""}</p>
         ${action}${result()}
-        <div class="mates">${MEN.slice(0, h.members - 1).map(man).join("")}${you(inside)}</div></div>`;
+        <div class="mates">${MEN.slice(0, h.members - 1).map(man).join("")}${you(inside)}</div>
+        <button class="mini" data-crew-quit>سيب العصابة</button></div>`;
   }
 
-  // on the robbery page: the way in, and a reminder of energy already paid
+  // my crew's board, wherever it is shown
+  function myCrew() {
+    const m = mine(), h = m && heistOf(m.heist);
+    return h ? crewView(h, m.times) : "";
+  }
+
+  // on the robbery page, next to the refill: the way in, and my crew's board so there is no need to leave
   function summary() {
-    const waiting = bots?.seats?.length || 0;
-    return `<button class="refill" data-go="street">${icon("users")}<span><b>شغل الرجالة</b><small>${waiting ? "عندك سرقة قبلتها ومستنية التنفيذ" : "سرقات كبيرة مع رجالة المعلّم"}</small></span></button>`;
+    return `<button class="refill" data-go="street">${icon("users")}<span><b>شغل الرجالة</b><small>${mine() ? "كل العصابات" : "سرقات كبيرة مع رجالة المعلّم"}</small></span></button>${myCrew()}`;
   }
 
   function screen() {
     const head = (body) => g.page("scene-gang", "users", "مش لازم تبقى في شلّة", "شغل الرجالة", board && bots ? `قوة سرقتك <b class="num">${board.power}</b> · طاقتك <b class="num">${S().energy}</b>` : "", body);
     if (!board || !bots) return head('<p class="dim">مقدرناش نوصل للرجالة. جرّب تاني بعد شوية.</p><button class="mini" data-go="street">حدّث</button>');
-    const h = open && heistOf(open.id);
-    if (h) return head(crewView(h, open.times));
+    if (mine() && !browsing && myCrew()) return head(`<button class="mini" data-crew-browse>كل العصابات</button>${g.refill()}${myCrew()}`);
     return head(`<p class="dim">اختار عصابة، وانضم، واقبل، ونفّذ. الباقي من رجالة المعلّم، ولو فشلت بتتحجز والطاقة مترجعش.</p>
       ${board.heists.map((x) => `<div class="vc-job"><h4>${esc(x.name)}</h4><div class="vc-grid">${crewCard(x, 1)}${crewCard(x, 5)}</div></div>`).join("")}`);
   }
@@ -84,18 +90,15 @@ export function createStreet(g) {
   function wire(root) {
     const on = (sel, fn) => root.querySelectorAll(sel).forEach((el) => (el.onclick = () => fn(el.dataset)));
     on("[data-crew]", async (d) => {
-      const id = Number(d.crew), times = Number(d.times), key = `${id}-${times}`;
-      if (times > 1 && !seated(id, times) && !agreed.has(key)) {
-        const ok = await g.ask("تنضم؟", `<p>العصابة دي بتنفّذ السرقة <b>5 مرات ورا بعض</b>. لما تقبل هتدفع <b class="num">${ENERGY * times}</b> طاقة مقدم، ولو السرقة فشلت مترجعش.</p>`, "انضم", "لأ");
-        if (!ok) return;
-        agreed.add(key);
-      }
-      open = { id, times };
-      last = null;
-      g.render();
-      scrollTo(0, 0);
+      const id = Number(d.crew), times = Number(d.times);
+      if (inCrew(id, times)) { browsing = false; g.render(); return scrollTo(0, 0); }
+      const warn = times > 1 ? `<p>العصابة دي بتنفّذ السرقة <b>5 مرات ورا بعض</b>. لما تقبل هتدفع <b class="num">${ENERGY * times}</b> طاقة مقدم، ولو السرقة فشلت مترجعش.</p>` : "";
+      const other = mine() ? "<p>هتسيب عصابتك الحالية.</p>" : "";
+      if ((warn || other) && !(await g.ask("تنضم؟", warn + other, "انضم", "لأ"))) return;
+      run(async () => { g.setState(await g.api.crewJoin(id, times)); browsing = false; last = null; sfx("join"); scrollTo(0, 0); });
     });
-    on("[data-crew-back]", () => { open = null; last = null; g.render(); });
+    on("[data-crew-browse]", () => { browsing = true; g.render(); });
+    on("[data-crew-quit]", () => run(async () => { g.setState(await g.api.crewQuit()); last = null; browsing = false; toast("سبت العصابة"); }));
     on("[data-crew-accept]", (d) => run(async () => { last = null; g.setState(await g.api.crewAccept(Number(d.crewAccept), Number(d.times))); sfx("join"); }));
     on("[data-crew-leave]", (d) => run(async () => { g.setState(await g.api.crewLeave(Number(d.crewLeave), Number(d.times))); toast("انسحبت، وطاقتك رجعت"); }));
     on("[data-crew-run]", (d) => run(async () => {
