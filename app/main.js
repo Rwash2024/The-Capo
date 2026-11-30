@@ -84,10 +84,12 @@ const timeNow = () => new Date().toLocaleTimeString("en-GB", { hour12: false, ti
 const tank = () => state.tank_energy || 1000;
 // Arabic counting: 3 to 10 take the plural ("3 مرات"), everything else the singular ("11 مرة")
 const count = (n, one, few) => `${fmt(n)} ${n >= 3 && n <= 10 ? few : one}`;
-const REFILL_PRICE = 20, REFILL_PER_COUPON = 100; // same as the server's full_refill()
+const REFILL_PER_COUPON = 100; // same as the server's full_refill()
+// the price of a point of energy follows the level, and there are two refills in a game day: both come from the server
+let refill = { price: 40, left: 2 };
 function refillPlan() {
-  const fill = Math.max(0, Math.min(tank() - state.energy, state.coupons * REFILL_PER_COUPON, Math.floor(state.cash / REFILL_PRICE)));
-  return { fill, cost: fill * REFILL_PRICE, coupons: Math.ceil(fill / REFILL_PER_COUPON) };
+  const fill = Math.max(0, Math.min(tank() - state.energy, state.coupons * REFILL_PER_COUPON, Math.floor(state.cash / refill.price)));
+  return { fill, cost: fill * refill.price, coupons: Math.ceil(fill / REFILL_PER_COUPON) };
 }
 // same loop as the server's fill_up(): one item again and again, stopping before sleep
 function fillPlan(m) {
@@ -175,6 +177,7 @@ async function act(fn) {
   if (me && !me.isNew && state) [state, career] = await Promise.all([api.state().catch(() => state), api.careerCounts().catch(() => career)]);
   // anything can move the mentor's task forward, so ask again after every action
   if (me && !me.isNew && state) [progress, daily] = await Promise.all([api.myMissions().catch(() => progress), api.myDaily().catch(() => daily)]);
+  if (me && !me.isNew && state) refill = await api.refillInfo().catch(() => refill);
   if (me && !me.isNew && state) await places.refresh();
   if (me && !me.isNew && state && screen === "gang") await gang.refresh();
   if (me && !me.isNew && state && (screen === "rob" || screen === "street")) await street.refresh();
@@ -193,6 +196,7 @@ async function boot() {
       [state, allOps, menu, ranks, levels, missions, events, dailyTasks, gear, owned] = await Promise.all([api.state(), api.operations(), api.menu(), api.leaderboard(), api.levels(), api.missions(), api.events(), api.dailyTasks(), api.gear(), api.myGear()]);
       exercises = await api.exercises().catch(() => []);
       career = await api.careerCounts().catch(() => career);
+      refill = await api.refillInfo().catch(() => refill);
       await mod.load();
       await places.load();
       await gang.refresh();
@@ -349,7 +353,7 @@ const EXPLAIN = [
     ["charisma", "sparkles", "الكاريزما", () => "كلمتك ومعارفك. لسه مش بتفرق في السرقة لوحدك. ولو انت ريس شلّة، كل 10 كاريزما بيزوّدوا مكان في الشلّة (لحد 25)."],
   ]],
   ["أرقام تانية", [
-    ["energy", "zap", "الطاقة", () => `كل سرقة بتاخد طاقة. الوقت بيرجّع 5 كل 3 دقايق، والقهوة والمطعم بيملوا، بس كلهم لحد <b class="num">${state.max_energy}</b> بس. "شحن كامل" في صفحة السرقة بيوصلك لـ <b class="num">${fmt(tank())}</b> بفلوس اللعبة والكوبونات. الخط اللي على الشريط هو حد الـ ${state.max_energy}.`],
+    ["energy", "zap", "الطاقة", () => `كل سرقة بتاخد طاقة. الوقت بيرجّع 5 كل 3 دقايق، والقهوة والمطعم بيملوا، بس كلهم لحد <b class="num">${state.max_energy}</b> بس. "شحن كامل" في صفحة السرقة بيوصلك لـ <b class="num">${fmt(tank())}</b> بفلوس اللعبة والكوبونات، مرتين بس في يوم اللعبة. الخط اللي على الشريط هو حد الـ ${state.max_energy}.`],
     ["fullness", "soup", "الشبع", () => "كل أكلة أو مشروب بيزوّده، وبينزل نقطة كل دقيقتين. لو وصل 100 هتنام 5 دقايق ومتعرفش تسرق ولا تطلب. اللعبة بتنبّهك قبل الطلب اللي هينيّمك، و\"املا طاقتي\" بيقف لوحده قبل النوم."],
     ["health", "heart-pulse", "الصحة", () => "بتنزل في الخناقات، وبترجع نقطة كل دقيقتين. لو وصلت صفر بتدخل المستشفى من 10 لـ 30 دقيقة. ولو أقل من 20 مينفعش تتخانق، والعيادة بتعالجك بفلوس اللعبة."],
     ["cash", "banknote", "الفلوس", () => `بتيجي من السرقة، ومهمات الحارة، والمشاريع، والتجارة. في البنك عندك <b class="num">${fmt(state.bank || 0)}$</b>. ولما الخناقات تفتح، اللي في إيدك بس هو اللي هيبقى معرض للسرقة.`],
@@ -585,13 +589,13 @@ function opLine(o, starred) {
 // the full refill: up to the tank, for game money and coupons, priced on what is missing
 function refillButton() {
   const p = refillPlan(), full = state.energy >= tank();
-  const why = full ? "طاقتك على الآخر" : state.coupons < 1 ? "محتاج كوبون (كوبون لكل 100 طاقة)" : !p.fill ? "فلوسك مش كفاية" : "";
+  const why = full ? "طاقتك على الآخر" : refill.left < 1 ? "خلصت مرتين اليوم ده. استنى يوم اللعبة الجاي" : state.coupons < 1 ? "محتاج كوبون (كوبون لكل 100 طاقة)" : !p.fill ? "فلوسك مش كفاية" : "";
   return `<button class="refill" data-refill ${why ? "disabled" : ""}>${icon("zap")}<span><b>شحن كامل لحد ${fmt(tank())}</b>
-    <small>${why || `+${fmt(p.fill)} طاقة · ${fmt(p.cost)}$ · ${count(p.coupons, "كوبون", "كوبونات")}`}</small></span></button>`;
+    <small>${why || `+${fmt(p.fill)} طاقة · ${fmt(p.cost)}$ · ${count(p.coupons, "كوبون", "كوبونات")} · باقي ${refill.left === 2 ? "مرتين" : "مرة"}`}</small></span></button>`;
 }
 async function fullRefill() {
   const p = refillPlan();
-  if (busy || !p.fill) return;
+  if (busy || !p.fill || refill.left < 1) return;
   const short = p.fill < tank() - state.energy ? `<p>الكوبونات أو الفلوس مش مكفية للآخر، فهتوصل لـ ${fmt(state.energy + p.fill)} بس.</p>` : "";
   if (!(await ask("شحن كامل", `<p>هتدفع <b class="num">${fmt(p.cost)}$</b> و<b class="num">${count(p.coupons, "كوبون", "كوبونات")}</b>، وطاقتك هتبقى <b class="num">${fmt(state.energy + p.fill)}</b>.</p>${short}`, "اشحن", "لأ"))) return;
   await act(async () => { const r = await api.fullRefill(); state = r.state; sfx("cash"); toast(`+${fmt(r.energy)} طاقة`); });
@@ -769,7 +773,7 @@ const GUIDE = [
       <li><b>استلم مهام اليوم</b> من الرئيسية: 3 مهام بتتغير كل يوم لعبة، وجايزتها كوبونات وفلوس.</li>
       <li>كمّل لحد ما <b>تطلع مستوى</b>: كل مستوى بيفتح حي جديد سرقاته بتكسّب أكتر.</li></ol>`],
   ["zap", "الطاقة والشحن", () => `<p>كل سرقة بتاخد طاقة. الوقت بيرجّعلك 5 كل 3 دقايق، و<b>القهوة والمطعم</b> بيملوك على طول، بس كلهم لحد <b>${state.max_energy}</b> بس.</p>
-      <p><b>"شحن كامل"</b> في صفحة السرقة بيوصلك لـ <b>${fmt(tank())}</b> بفلوس اللعبة (20$ للنقطة) وكوبون لكل 100 طاقة، والسعر بيبان قبل ما تأكد.</p>
+      <p><b>"شحن كامل"</b> في صفحة السرقة بيوصلك لـ <b>${fmt(tank())}</b> بفلوس اللعبة وكوبون لكل 100 طاقة. <b>مرتين بس في يوم اللعبة</b> (6 ساعات)، وسعر النقطة بيكبر مع مستواك (دلوقتي ${fmt(refill.price)}$)، والسعر بيبان قبل ما تأكد.</p>
       <p>في القهوة والمطعم دوس <b>☆</b> جنب صنفك المفضل، وبعدها <b>"املا طاقتي"</b> هيطلبه كذا مرة لحد ${state.max_energy}، من غير ما تنام.</p>`],
   ["soup", "الشبع والنوم", () => `<p>كل أكلة ومشروب بيزوّد <b>الشبع</b>، وهو بينزل لوحده نقطة كل دقيقتين. لو وصل 100 <b>هتنام 5 دقايق</b> ومتعرفش تعمل حاجة. اللعبة بتنبّهك قبل الطلب اللي هينيّمك.</p>`],
   ["ticket", "الكوبونات", () => `<p>كل طلب في <b>القهوة</b> بكوبون (المطعم لأ)، والشحن الكامل بكوبون لكل 100 طاقة. بتبدأ بـ <b>200</b>، وبييجي كوبون كل <b>20 دقيقة</b> لحد ${state.max_coupons}، وبتكسب كوبونات من المعلّم ومهام اليوم.</p>`],

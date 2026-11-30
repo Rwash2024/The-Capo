@@ -117,6 +117,7 @@ export const api = {
   order: (id) => take(db.rpc("order_item", { p_item: id })),
   fillUp: (id) => take(db.rpc("fill_up", { p_item: id })),
   fullRefill: () => take(db.rpc("full_refill")),
+  refillInfo: () => take(db.rpc("refill_info")),
   bail: () => take(db.rpc("pay_bail")),
   setNameEffect: (effect) => take(db.rpc("set_name_effect", { p_effect: effect })),
   leaderboard: () => take(db.rpc("leaderboard")),
