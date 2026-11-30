@@ -6,12 +6,12 @@ const ENERGY = 20; // per run, same as the server's street_join()
 
 // g: what main.js lends us (api, me, state(), setState, act, ask, page, render)
 export function createStreet(g) {
-  let board = null, last = null;
+  let board = null, last = null, bots = null;
   const pick = {}; // heist id -> 1 or 5 times, as chosen on screen
   const S = () => g.state();
 
   async function refresh() {
-    board = await g.api.streetBoard().catch(() => board);
+    [board, bots] = await Promise.all([g.api.streetBoard().catch(() => board), g.api.botBoard().catch(() => bots)]);
   }
 
   const timesOf = (h) => pick[h.id] ?? h.boards.find((b) => b.joined)?.times ?? 1;
@@ -33,6 +33,15 @@ export function createStreet(g) {
       <div class="mates">${b.seats.map(seatCard).join("")}${empty}</div>${action}`;
   }
 
+  // no crew? the boss's men take the empty places: half the money, less respect, five times in a game day
+  function botButton(h, t) {
+    const b = bots?.street?.[h.id];
+    if (!b?.strong) return "";
+    const need = ENERGY * t, why = bots.left < t ? (bots.left ? `باقيلك ${bots.left} بس النهارده` : "خلصوا النهارده. استنى يوم اللعبة الجاي") : S().energy < need ? `محتاج ${need} طاقة` : "";
+    return `<button class="refill" data-street-bots="${h.id}" data-times="${t}" ${why ? "disabled" : ""}>${icon("users")}<span><b>كمّل برجالة المعلّم${t > 1 ? " · 5 مرات" : ""}</b>
+      <small>${why || `فرصتك ${b.chance}% · ${fmt((h.pay * t) / 2)}$ و${100 * t} احترام · ${need} طاقة · باقي ${bots.left} من 5`}</small></span></button>`;
+  }
+
   function heistCard(h) {
     const t = timesOf(h), b = h.boards.find((x) => x.times === t);
     const tab = (n, label) => {
@@ -41,7 +50,7 @@ export function createStreet(g) {
     };
     return `<div class="d-panel heist${h.strong ? "" : " weak"}"><h4>${esc(h.name)} <small>${h.members === 2 ? "لاعبين" : g.count(h.members, "لاعب", "لاعيبة")}</small></h4>
       <p class="dim">لكل واحد <b class="num">${fmt(h.pay * t)}$</b> و<b class="num">${h.respect * t}</b> احترام · القوة المطلوبة للكل <b class="num">${fmt(h.power)}</b></p>
-      <div class="g-tabs">${tab(1, "مرة")}${tab(5, "5 مرات")}</div>${crew(h, b)}</div>`;
+      <div class="g-tabs">${tab(1, "مرة")}${tab(5, "5 مرات")}</div>${crew(h, b)}${b.joined ? "" : botButton(h, t)}</div>`;
   }
 
   // what happened to boards someone else ran while the player was away
@@ -65,7 +74,7 @@ export function createStreet(g) {
       <div class="gains">${last.success ? `<span>الفلوس <b class="num" dir="ltr">+${fmt(last.share)}$</b></span><span>احترام <b class="num" dir="ltr">+${last.respect}</b></span>`
         : `<span>${last.jail_minutes ? `اتحجزت <b class="num">${last.jail_minutes}</b> دقيقة` : "من غير حجز"}</span>`}</div></div>`;
     return head(`${res}${news()}
-      <p class="dim">اقبل وادفع الطاقة، ولما العدد يكمل أي واحد من المشاركين ينفّذ. لو فشلت، اللي نفّذ بس بيتحجز. وتقدر تدخل 3 سرقات في نفس الوقت.</p>
+      <p class="dim">اقبل وادفع الطاقة، ولما العدد يكمل أي واحد من المشاركين ينفّذ. لو فشلت، اللي نفّذ بس بيتحجز. وتقدر تدخل 3 سرقات في نفس الوقت. ولو مفيش ناس، <b>كمّل برجالة المعلّم</b>: بتنفّذ لوحدك على طول بنص الفلوس.</p>
       ${board.heists.map(heistCard).join("")}`);
   }
 
@@ -81,6 +90,16 @@ export function createStreet(g) {
       const h = board.heists.find((x) => x.id === Number(d.streetRun)), times = Number(d.times), b = h.boards.find((x) => x.times === times);
       let r;
       await suspense(h.name, b.chance, async () => { r = await g.api.streetRun(h.id, times); });
+      g.setState(r.state);
+      last = r;
+      pick[h.id] = times;
+      if (r.success) { sfx("cash"); fireworks(); toast(`نجحت: +${fmt(r.share)}$`); }
+      else { sfx(r.jail_minutes ? "jail-door" : "hit"); toast("السرقة فشلت", false); }
+    }));
+    on("[data-street-bots]", (d) => run(async () => {
+      const h = board.heists.find((x) => x.id === Number(d.streetBots)), times = Number(d.times);
+      let r;
+      await suspense(h.name, bots.street[h.id].chance, async () => { r = await g.api.streetBots(h.id, times); });
       g.setState(r.state);
       last = r;
       pick[h.id] = times;

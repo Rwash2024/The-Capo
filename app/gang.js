@@ -20,7 +20,7 @@ const NEED_LEVEL = 5, COST = 10000; // same as the server's create_gang()
 
 // g: what main.js lends us (api, me, state(), setState, act, ask, page, count, render)
 export function createGang(g) {
-  let mine = null, list = [], work = null, center = null, last = null, tab = "info";
+  let mine = null, list = [], work = null, center = null, last = null, tab = "info", bots = null;
   const typed = { name: "", icon: "crown", color: "brass", invite: "", donate: "", withdraw: "", points: "" };
   const S = () => g.state();
   const money = (n) => `<b class="num">${fmt(n)}$</b>`;
@@ -29,6 +29,7 @@ export function createGang(g) {
 
   async function refresh() {
     [mine, list, work, center] = await Promise.all([g.api.myGang().catch(() => mine), g.api.gangs().catch(() => list), g.api.gangWork().catch(() => work), g.api.gangCenter().catch(() => center)]);
+    if (mine?.gang) bots = await g.api.botBoard().catch(() => bots);
   }
 
   // something waiting for this player, for the home page
@@ -138,10 +139,13 @@ export function createGang(g) {
       : work.joined ? `${full ? `<button class="big" data-job-run>نفّذ السرقة · فرصتكم ${work.chance}%</button>` : '<button class="big" disabled>مستنيين الباقي…</button>'}<button class="mini" data-job-leave>انسحب (طاقتك بترجع)</button>`
       : full ? '<p class="dim">العدد كمل. مستنيين حد منهم ينفّذ.</p>'
       : `<button class="big" data-job-join ${S().energy < JOB.energy ? "disabled" : ""}>${S().energy < JOB.energy ? "الطاقة مش كفاية" : `ادخل معاهم · ${JOB.energy} طاقة`}</button>`;
+    const b = bots?.gang, botWhy = !b ? "" : bots.left < 1 ? "خلصوا النهارده. استنى يوم اللعبة الجاي" : S().energy < JOB.energy ? "الطاقة مش كفاية" : "";
+    const botAction = !b?.strong || work.joined ? "" : `<button class="refill" data-job-bots ${botWhy ? "disabled" : ""}>${icon("users")}<span><b>كمّل برجالة المعلّم</b>
+      <small>${botWhy || `فرصتك ${b.chance}% · نصيبك ${fmt(JOB.share / 2)}$ و100 احترام، و${fmt(JOB.vault / 2)}$ للخزنة · باقي ${bots.left} من 5`}</small></span></button>`;
     const seats = Array.from({ length: JOB.team }, (_, i) => work.seats[i]
       ? `<div class="seat in">${icon("check")} ${esc(work.seats[i])}</div>` : '<div class="seat">مستني…</div>').join("");
     const res = !last ? "" : `<div class="res" style="--c:${last.success ? "var(--green)" : "var(--blood)"}"><span class="line">${last.success ? "الشلّة عملتها!" : "العملية باظت"}</span>
-      <div class="gains">${last.success ? `<span>نصيبك <b class="num">+${fmt(last.share)}$</b></span><span>للخزنة <b class="num">+${fmt(last.vault)}$</b></span><span>احترام <b class="num">+${JOB.respect}</b></span>`
+      <div class="gains">${last.success ? `<span>نصيبك <b class="num">+${fmt(last.share)}$</b></span><span>للخزنة <b class="num">+${fmt(last.vault)}$</b></span><span>احترام <b class="num">+${last.respect ?? JOB.respect}</b></span>`
         : `<span>${last.jail_minutes ? `اتحجزت <b class="num">${last.jail_minutes}</b> دقيقة` : "من غير حجز"}</span>`}</div></div>`;
     const jailed = work.jailed.map((j) => `<div class="gang-row"><div><b>${esc(j.name)}</b><small>كفالته ${fmt(j.cost)}$ · فاضله <b class="num" data-until="${j.until}">${clock(left(j.until))}</b></small></div>
       <div class="gang-act"><button class="mini claim" data-bail-mate="${esc(j.name)}" data-cost="${j.cost}" ${S().cash < j.cost ? "disabled" : ""}>من جيبي</button>${mine.role !== "member"
@@ -152,7 +156,7 @@ export function createGang(g) {
     return `${jailed ? `<div class="d-panel"><h4>زمايلك في الحجز <small>اللي يدفع من جيبه ياخد 100 احترام (5 مرات في يوم اللعبة)</small></h4>${jailed}</div>` : ""}
       <div class="d-panel"><h4>سرقة الشلّة <small>${JOB.name}</small></h4>
         <p class="dim">3 أعضاء، كل واحد بـ ${JOB.energy} طاقة. نصيب كل واحد ${fmt(JOB.share)}$ و${JOB.respect} احترام، و${fmt(JOB.vault)}$ للخزنة. الفرصة من قوة سرقة التلاتة، ولو فشلت اللي نفّذ بس بيتحجز.</p>
-        <div class="seats">${seats}</div>${action}${res}
+        <div class="seats">${seats}</div>${action}${botAction}${res}
         <div class="lv-row"><span>هدف الشلّة</span><div class="bar"><i style="width:${(done / JOB.goal) * 100}%;--c:var(--green)"></i></div><b class="num">${done}/${JOB.goal}</b></div>
         <small class="dim">كل ${JOB.goal} سرقة ناجحة = ${fmt(JOB.goalPay)}$ زيادة للخزنة.</small></div>
       <div class="d-panel daily"><h4>مهام الشلّة <small>بتتغير بعد <b class="num" data-until="${work.ends}">${clock(left(work.ends))}</b></small></h4>${work.tasks.map(task).join("")}
@@ -217,6 +221,14 @@ export function createGang(g) {
       g.setState(r.state);
       last = r;
       if (r.success) { sfx("cash"); fireworks(); toast(`الشلّة كسبت: نصيبك +${fmt(r.share)}$`); }
+      else { sfx(r.jail_minutes ? "jail-door" : "hit"); toast("سرقة الشلّة فشلت", false); }
+    }));
+    on("[data-job-bots]", () => run(async () => {
+      let r;
+      await suspense(JOB.name, bots.gang.chance, async () => { r = await g.api.gangBots(); });
+      g.setState(r.state);
+      last = r;
+      if (r.success) { sfx("cash"); fireworks(); toast(`كسبت: نصيبك +${fmt(r.share)}$`); }
       else { sfx(r.jail_minutes ? "jail-door" : "hit"); toast("سرقة الشلّة فشلت", false); }
     }));
     on("[data-bail-mate]", (d) => {
