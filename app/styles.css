@@ -360,6 +360,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 .step.done .step-dot{border-color:var(--green);color:var(--green)}.step.done .step-name b{color:var(--ink)}
 .step.now .step-dot{border-color:var(--lamp);background:var(--brass);color:#14110a}.step.now .step-name b,.step.next .step-name b{color:var(--lamp)}
 .step.next .step-dot{border-color:var(--brass);color:var(--lamp)}.step.sel{border-color:var(--brass);background:color-mix(in srgb,var(--brass) 14%,transparent)}
+/* street crews and the goals above the robberies */
+.goals .goal{display:flex;flex-direction:column;gap:2px;width:100%;text-align:start;background:none;border:0;border-top:1px solid var(--rule);padding:6px 0 0;color:var(--ink)}.goals .goal b{font-size:13px;color:var(--lamp)}
+.crew-bar{height:12px}.crew-count{text-align:center;font-size:13px}
+.mates{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.mate{display:flex;align-items:center;gap:8px;padding:8px;border-radius:10px;border:1px solid var(--green);background:var(--night);min-width:0}
+.mate>span:nth-child(2){flex:1;min-width:0}.mate b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mate small{display:block;font-size:11px;color:var(--dim)}.mate>svg{color:var(--green);width:16px;height:16px}
+.mate.empty{justify-content:center;border:1px dashed var(--rule);color:var(--dim);font-size:12.5px;min-height:56px}
+.heist.weak{opacity:.75}.warn b{color:var(--blood)}
 /* a place that holds other places */
 .hub h2{display:flex;align-items:center;gap:8px;color:var(--lamp);margin:6px 0 12px}
 .hub-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;max-width:760px}

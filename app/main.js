@@ -4,6 +4,7 @@ import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggle
 
 import { createPlaces } from "./places.js";
 import { createGang } from "./gang.js";
+import { createStreet } from "./street.js";
 
 const api = window.CAPO_API || (await import("./api.js")).api;
 const root = document.getElementById("app");
@@ -20,7 +21,7 @@ const TILES = [
   ["players", "district-port", "50% 60%", "اللاعيبة"], ["badges", "scene-elders", "70% 50%", "إنجازاتي"], ["more", "district-black", "50% 70%", "المزيد"],
 ];
 // screens opened from inside a place keep that place's tile lit
-const INSIDE = { workshop: "under", store: "under", harbor: "under", guide: "more", wallet: "more" };
+const INSIDE = { street: "rob", workshop: "under", store: "under", harbor: "under", guide: "more", wallet: "more" };
 
 let me = null, state = null, round = null, ops = [], menu = [], ranks = [];
 let screen = "home", last = null, busy = false;
@@ -166,6 +167,7 @@ async function act(fn) {
   if (me && !me.isNew && state) [progress, daily] = await Promise.all([api.myMissions().catch(() => progress), api.myDaily().catch(() => daily)]);
   if (me && !me.isNew && state) await places.refresh();
   if (me && !me.isNew && state && screen === "gang") await gang.refresh();
+  if (me && !me.isNew && state && (screen === "rob" || screen === "street")) await street.refresh();
   busy = false;
   render();
 }
@@ -181,6 +183,7 @@ async function boot() {
       exercises = await api.exercises().catch(() => []);
       await places.load();
       await gang.refresh();
+      await street.refresh();
       heroes = await api.heroes().catch(() => []);
       [progress, daily] = await Promise.all([api.myMissions(), api.myDaily()]);
       round = (await api.rounds())[0];
@@ -200,6 +203,7 @@ function go(to) {
   pathLevel = 0;
   scrollTo(0, 0);
   if (to === "gang") act(() => gang.refresh()).then(showScreen);
+  else if (to === "rob" || to === "street") act(async () => { await street.refresh(); }).then(showScreen);
   else if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); await places.loadMedals(); await gang.refresh(); }).then(showScreen);
   else { render(); showScreen(); }
 }
@@ -464,6 +468,21 @@ const moreScreen = () => hubScreen("ellipsis", "المزيد", [
   hubCard('data-link="privacy.html"', "district-hara", "50% 60%", "الخصوصية", "بنعمل إيه ببياناتك"),
 ]);
 
+const street = createStreet({
+  api, me: () => me, state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
+  page: (...a) => page(...a), count: (...a) => count(...a), render: () => render(),
+});
+
+// above the robbery picker: what the player is working towards, so every job shows its point
+function goalsPanel() {
+  const n = nextLevel(), m = places.nextMission();
+  if (!n && !m) return "";
+  const row = (label, have, need) => `<div class="lv-row"><span>${label}</span><div class="bar"><i style="width:${Math.min(100, (have / need) * 100)}%;--c:${have >= need ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${fmt(Math.min(have, need))}/${fmt(need)}</b></div>`;
+  return `<div class="d-panel daily goals"><h4>أهدافك <small>اسرق علشان تخلّصها</small></h4>
+    ${n ? `<button class="goal" data-go="path"><b>مستوى ${n.level} · ${esc(n.name)}</b>${row("احترام", state.respect, n.respect)}</button>` : ""}
+    ${m ? `<button class="goal" data-go="hara"><b>${esc(m.title)}</b>${row("المهمة", m.have, m.need)}</button>` : ""}</div>`;
+}
+
 /* ---------- screens ---------- */
 // the top of the newspaper: today's event and today's catch, with the time left in this game day
 function dayNews() {
@@ -573,11 +592,13 @@ function robScreen() {
   return page(art, "venetian-mask", `${allOps.filter((o) => !o.special).length} سرقة في بلد المعلّمين`, "اختار السرقة", `طاقتك <b class="num">${state.energy}/${fmt(tank())}</b> · قوة سرقتك <b class="num">${robPower()}</b>`,
     `<div class="g-tabs">${FILTERS.map(([k, v]) => `<button data-filter="${k}" class="${filter === k ? "on" : ""}">${v}</button>`).join("")}</div>
      ${ev().kind !== "normal" ? `<div class="hint">${icon("newspaper")} <b>${esc(ev().name)}:</b> ${esc(ev().note)}</div>` : ""}
+     ${goalsPanel()}
      ${refillButton()}
      ${resultCard()}
      ${mentorCard(true)}
      <div class="d-panel">${picker}</div>
      <button class="refill" data-go="gang">${icon("users")}<span><b>سرقة الشلّة</b><small>3 أعضاء مع بعض، وجزء للخزنة</small></span></button>
+     ${street.summary()}
      ${levelPanel(true)}
      <div class="d-panel"><h4>أحياء البلد <small>كل حي بيتفتح بمستوى</small></h4>
        <div class="dists">${Object.entries(DISTRICTS).map(([k, v]) => {
@@ -706,6 +727,8 @@ const GUIDE = [
   ["list-checks", "المعلّم ومهام اليوم", () => `<p><b>المعلّم سيد</b> بيديك حكاية على أجزاء في أول 3 مستويات: كل جزء هدف وجايزة، و"روح نفّذ" بيوديك للمكان.</p>
       <p><b>مهام اليوم</b> 3 مهام بتتغير كل يوم لعبة. جوايزها بتتضاعف: ×1 في أول تلت الجولة، و×2 في التاني، و×3 في الأخير.</p>`],
   ["users", "الشخصيات الأربعة", () => `<ul>${perks.map((p) => `<li><b>${p.class}</b> (${p.difficulty})${p.class === me.class ? " ← انت" : ""}: ${p.note}</li>`).join("")}</ul><p>والتاجر والمخلّص بيتمرّنوا كاريزما أسرع. الشخصية ثابتة طول الجولة.</p>`],
+  ["users", "شلل الشارع", () => `<p>سرقات جماعية لأي لاعب، حتى من غير شلّة، وتلاقيها من صفحة السرقة. 6 سرقات من لاعبين لـ6، ولكل واحدة اختيارين: مرة، أو 5 مرات ورا بعض (20 طاقة للمرة).</p>
+      <p>اقبل وادفع الطاقة، ولما العدد يكمل أي مشارك يدوس "نفّذ". نتيجة واحدة للكل: لو نجحت كل واحد ياخد نصيبه، ولو فشلت اللي نفّذ بس بيتحجز. ولو حد غيرك نفّذ، بتلاقي الخبر في صفحة السرقة. تقدر تدخل 3 سرقات في نفس الوقت، وتنسحب وطاقتك ترجع.</p>`],
   ["users", "الشلّة", () => `<p>تقدر تطلب تدخل شلّة من أي مستوى، أو تعمل شلّتك من <b>مستوى 5</b> بـ <b>10,000$</b>. أقصى عدد 15، وكل 10 كاريزما عند الريس بيزوّدوا مكان لحد 25.</p>
       <p><b>الريس</b> يقبل ويدعي ويطرد ويسحب من الخزنة ويحل الشلّة. <b>الدراع اليمين</b> (واحد بس) يقبل ويدعي. وأي عضو يتبرّع للخزنة، وكل حركة بتتسجل والأعضاء كلهم شايفينها.</p>
       <p><b>سرقة الشلّة:</b> 3 أعضاء، كل واحد بـ 20 طاقة، وأي واحد منهم ينفّذ لما العدد يكمل. المكسب بيتقسم وجزء للخزنة، ولو فشلت اللي نفّذ بس بيتحجز. و<b>مهام الشلّة</b> 3 مهام كل يوم لعبة جوايزها للخزنة. ولو زميلك في الحجز تقدر تدفع كفالته من جيبك (وتاخد احترام)، أو الريس والدراع اليمين من الخزنة.</p>
@@ -850,7 +873,7 @@ function render() {
   else if (!me.country) root.innerHTML = completeScreen();
   else {
     const asleep = left(state.asleep_until);
-    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, under: underScreen, more: moreScreen, path: pathScreen, workshop: workshopScreen, gym: gymScreen, ...places.screens, hara: () => careerTabs() + places.screens.hara(), badges: () => careerTabs() + places.screens.badges(), rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
+    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, under: underScreen, more: moreScreen, path: pathScreen, street: street.screen, workshop: workshopScreen, gym: gymScreen, ...places.screens, hara: () => careerTabs() + places.screens.hara(), badges: () => careerTabs() + places.screens.badges(), rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
     let body;
     if (roundOver() && !["home", "rank", "players", "guide", "badges", "more", "wallet", "path"].includes(screen)) body = places.roundEndScreen();
     else if (left(state.jail_until) && ["rob", "cafe", "food"].includes(screen)) body = jailScreen();
@@ -882,6 +905,7 @@ function wire() {
   // the balance box in the numbers works from the keyboard too
   root.querySelectorAll(".stat-wallet").forEach((el) => (el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go("wallet"); } }));
   gang.wire(root);
+  street.wire(root);
   on("[data-gear-tab]", (d) => { gearTab = d.gearTab; render(); });
   on("[data-gym-tab]", (d) => { gymTab = d.gymTab; render(); });
   on("[data-train]", (d) => train(Number(d.train), Number(d.times || 1)));

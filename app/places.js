@@ -257,5 +257,9 @@ export function createPlaces(g) {
     on("[data-take]", () => run(async () => { const r = await g.api.collectInvestment(); g.setState(r.state); sfx("cash"); toast(`رجعلك ${fmt(r.amount)}$`); }));
   }
 
-  return { projectList: () => projects, balance, load, refresh, loadMedals, wire, roundEndScreen, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, harbor: harborScreen, wallet: walletScreen, bank: bankScreen, badges: badgesScreen } };
+  const nextMission = () => progress.filter((p) => !p.claimed)
+    .map((p) => ({ ...missions.find((x) => x.id === p.id), have: p.have })).filter((x) => x.need)
+    .sort((a, b) => b.have / b.need - a.have / a.need)[0];
+
+  return { nextMission, projectList: () => projects, balance, load, refresh, loadMedals, wire, roundEndScreen, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, harbor: harborScreen, wallet: walletScreen, bank: bankScreen, badges: badgesScreen } };
 }
