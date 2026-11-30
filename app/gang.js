@@ -1,6 +1,6 @@
 // The gang: find or create one, members and roles, the vault with its record, and the work done together.
 // Like main.js, the screen only shows what the server says; every change is a server call.
-import { esc, fmt, icon, toast, sfx, face, flag, nameTag, left, clock, suspense, fireworks } from "./ui.js";
+import { esc, fmt, icon, toast, failed, sfx, face, flag, nameTag, left, clock, suspense, fireworks } from "./ui.js";
 
 const EMBLEMS = ["crown", "flame", "shield", "swords", "skull", "anchor", "star", "zap"];
 const COLORS = { brass: "#D4A24C", blood: "#D0604B", green: "#6FBF94", blue: "#5B8DB8", purple: "#B08ED8", sand: "#C8A97E" };
@@ -221,7 +221,7 @@ export function createGang(g) {
       g.setState(r.state);
       last = r;
       if (r.success) { sfx("cash"); fireworks(); toast(`الشلّة كسبت: نصيبك +${fmt(r.share)}$`); }
-      else { sfx(r.jail_minutes ? "jail-door" : "hit"); toast("سرقة الشلّة فشلت", false); }
+      else { failed(r.jail_minutes); toast("سرقة الشلّة فشلت", false); }
     }));
     on("[data-job-bots]", () => run(async () => {
       let r;
@@ -229,7 +229,7 @@ export function createGang(g) {
       g.setState(r.state);
       last = r;
       if (r.success) { sfx("cash"); fireworks(); toast(`كسبت: نصيبك +${fmt(r.share)}$`); }
-      else { sfx(r.jail_minutes ? "jail-door" : "hit"); toast("سرقة الشلّة فشلت", false); }
+      else { failed(r.jail_minutes); toast("سرقة الشلّة فشلت", false); }
     }));
     on("[data-bail-mate]", (d) => {
       const vault = !!d.vault;

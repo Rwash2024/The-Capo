@@ -1,7 +1,7 @@
 // "شغل الرجالة": virtual crews for the big jobs, for anyone without a real gang job. Pick a crew, join it,
 // accept (the energy is paid), run it, and go again. The other members are the computer. Like main.js, the screen
 // only shows what the server says.
-import { esc, fmt, icon, toast, sfx, face, flag, suspense, fireworks } from "./ui.js";
+import { esc, fmt, icon, toast, failed, sfx, face, flag, suspense, fireworks } from "./ui.js";
 
 const ENERGY = 20; // per time, same as the server's crew_accept()
 // our own names and drawings; every card says these are the boss's men
@@ -105,7 +105,7 @@ export function createStreet(g) {
       g.setState(r.state);
       last = r;
       if (r.success) { sfx("cash"); fireworks(); toast(`نجحت: +${fmt(r.share)}$`); }
-      else { sfx(r.jail_minutes ? "jail-door" : "hit"); toast("السرقة فشلت", false); }
+      else { failed(r.jail_minutes); toast("السرقة فشلت", false); }
     }));
   }
 

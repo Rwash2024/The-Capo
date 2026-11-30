@@ -1,6 +1,6 @@
 // The Capo, phase 1. The screens only show what the server says; nothing here changes money or energy.
 // window.CAPO_API lets a local test swap in a fake server.
-import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag, EFFECTS, nameTag, placeOf, FACES, intro } from "./ui.js";
+import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, failed, suspense, fireworks, COUNTRIES, flag, EFFECTS, nameTag, placeOf, FACES, intro } from "./ui.js";
 
 import { createPlaces } from "./places.js";
 import { createGang } from "./gang.js";
@@ -262,7 +262,7 @@ async function rob(id, all = false) {
       toast("نجحت: +" + fmt(total.reward) + "$");
     }
     if (total.wins < total.times) {
-      sfx(total.jail ? "jail-door" : "hit");
+      failed(total.jail);
       if (!total.wins) toast("العملية فشلت", false);
     }
   });
@@ -1031,6 +1031,7 @@ function wire() {
   const on = (selector, fn) => root.querySelectorAll(selector).forEach((el) => (el.onclick = () => fn(el.dataset)));
   on("[data-google]", () => act(() => api.google()));
   on("[data-out]", () => act(async () => { await api.signOut(); me = null; last = null; screen = "home"; }));
+  root.querySelectorAll(".famous").forEach((el) => el.addEventListener("click", () => sfx("camera", 0.7)));
   on("[data-sound]", () => { toggleSound(); sfx("join"); render(); });
   on("[data-cls]", (d) => { picked.cls = d.cls; render(); });
   on("[data-sex]", (d) => { picked.female = d.sex === "f"; render(); });

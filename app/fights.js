@@ -1,5 +1,5 @@
 // Fights, the hospital and the clinic. Like main.js, the screens only show what the server says.
-import { esc, fmt, icon, toast, sfx, face, flag, left, clock, suspense, fireworks } from "./ui.js";
+import { esc, fmt, icon, toast, sfx, failed, face, flag, left, clock, suspense, fireworks } from "./ui.js";
 
 const VENUES = { cafe: "القهوة", food: "المطعم" };
 const SKIP_PRICE = 5; // رصيد, same as the server's skip_wait()
@@ -22,8 +22,11 @@ export function createFights(g) {
   function leave() { last = null; }
 
   // what happened to me while I was away
+  let heard = "";
   function news() {
     if (!info?.news?.length) return "";
+    const key = info.news.map((n) => `${n.name}:${n.cash}:${n.won}:${n.broke}`).join("|");
+    if (key !== heard) { heard = key; sfx("typing", 0.5, 8000); }
     const rows = info.news.map((n) => {
       const what = n.broke ? `كسرك، وخسرت ${fmt(n.cash)}$${n.points ? ` و${fmt(n.points)} من قوتك` : ""}` : n.broke_them ? `هجم عليك وانت كسرته${n.cash ? `، وكسبت ${fmt(Math.floor(n.cash / 2))}$` : ""}` : n.won ? "ضربك" : "هجم عليك وانت غلبته";
       return `<div class="log-row"><span><b>${esc(n.name)}</b> ${what}</span>${n.revenge ? `<button class="mini danger" data-revenge="${esc(n.name)}">التار</button>` : ""}</div>`;
@@ -101,8 +104,9 @@ export function createFights(g) {
       await suspense(`خناقة مع ${name}`, 50, async () => { r = await request(); });
       g.setState(r.state);
       last = { ...r, name };
-      if (r.win) { sfx("hit"); if (r.broke) fireworks(); toast(r.broke ? `كسرت ${name}` : `غلبت ${name}`); }
-      else { sfx("hit"); toast("اتغلبت", false); }
+      sfx("fight", 0.7);
+      if (r.win) { if (r.broke) fireworks(); toast(r.broke ? `كسرت ${name}` : `غلبت ${name}`); }
+      else { setTimeout(() => failed(false), 500); toast("اتغلبت", false); }
     });
   }
 

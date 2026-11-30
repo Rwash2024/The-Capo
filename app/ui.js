@@ -51,7 +51,7 @@ export function toggleSound() {
 }
 // Web Audio: phones block a new <audio> that starts after a server answer, but once a tap has woken this
 // context every later sound plays. Every tap wakes it again, because phones put it to sleep in the background
-const SOUND_FILES = ["cash", "heartbeat", "hit", "intro", "jail-door", "join", "notify"];
+const SOUND_FILES = ["cash", "heartbeat", "hit", "intro", "jail-door", "join", "notify", "suspense", "fight", "camera", "typing", "fail"];
 let ctx = null, waiting = [];
 const buffers = {};
 function load(name) {
@@ -95,6 +95,11 @@ export function sfx(name, volume = 0.5, patience = 800) {
   ctx.resume().then(flush).catch(() => {});
 }
 
+export function failed(jailed) {
+  sfx("fail", 0.7);
+  if (jailed) setTimeout(() => sfx("jail-door"), 700);
+}
+
 export function toast(text, good = true) {
   const box = document.getElementById("toasts");
   const t = document.createElement("div");
@@ -118,7 +123,7 @@ export async function suspense(name, chance, request) {
   document.body.append(fx);
   const bar = fx.querySelector(".bar i"), step = fx.querySelector(".rf-step");
   const slow = !calm();
-  if (slow) { sfx("heartbeat", 0.6); requestAnimationFrame(() => (bar.style.width = "100%")); }
+  if (slow) { sfx("suspense", 0.55); requestAnimationFrame(() => (bar.style.width = "100%")); }
   const timers = slow ? [setTimeout(() => (step.textContent = "دخلنا…"), 500), setTimeout(() => (step.textContent = "ثواني كمان…"), 950)] : [];
   try {
     const [result] = await Promise.all([request(), wait(slow ? 1400 : 0)]);
