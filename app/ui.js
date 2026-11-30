@@ -21,8 +21,20 @@ export const COUNTRIES = { EG: "مصر", SA: "السعودية", AE: "الإما
 export const flag = (code) => (COUNTRIES[code] ? `<span class="fi fi-${code.toLowerCase()}" role="img" aria-label="${COUNTRIES[code]}" title="${COUNTRIES[code]}"></span>` : "");
 
 /* animated names: looks only, drawn with CSS so Arabic letters stay joined */
-export const EFFECTS = { gold: "دهب المعلّم", neon: "نيون الحارة", lantern: "فانوس", spark: "شرارة الورشة", siren: "سارينة", cash: "رزمة" };
-export const nameTag = (name, effect) => `<span class="nm${EFFECTS[effect] ? " fx-" + effect : ""}">${esc(name)}</span>`;
+export const EFFECTS = { gold: "دهب المعلّم", neon: "نيون الحارة", lantern: "فانوس", spark: "شرارة الورشة", siren: "سارينة", cash: "رزمة", crown: "تاج البطل" };
+// the first three of the last finished round, on either board, wear a frame and a title until the next one ends
+const TITLES = { 1: "البطل", 2: "الوصيف", 3: "التالت" };
+let winners = {};
+export const setWinners = (medals) => {
+  const board = medals.filter((m) => m.kind === "overall" || m.kind === "scam"), last = Math.max(0, ...board.map((m) => m.round_no));
+  winners = {};
+  for (const m of board) if (m.round_no === last && TITLES[m.rank]) winners[m.name] = Math.min(m.rank, winners[m.name] || 9);
+};
+export const winnerRank = (name) => winners[name] || 0;
+export const nameTag = (name, effect) => {
+  const w = winners[name];
+  return `<span class="nm${EFFECTS[effect] ? " fx-" + effect : ""}${w ? " win-" + w : ""}">${esc(name)}</span>${w ? `<i class="win-title t${w}">${TITLES[w]}</i>` : ""}`;
+};
 
 /* icons come from Lucide (ISC); if it fails to load the page simply has no icons */
 export const icon = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;

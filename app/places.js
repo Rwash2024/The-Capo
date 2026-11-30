@@ -1,6 +1,6 @@
 // Four places: the alley's missions, projects, the warehouse and the bank.
 // Like main.js, the screens only show what the server says; every change is a server call.
-import { esc, fmt, icon, toast, sfx, left, clock } from "./ui.js";
+import { esc, fmt, icon, toast, sfx, left, clock, setWinners } from "./ui.js";
 
 // g: what main.js lends us (api, state(), setState, act, ask, page, count, day(), dayStart(), render)
 export function createPlaces(g) {
@@ -20,7 +20,7 @@ export function createPlaces(g) {
       got = got.map((x) => ({ ...x, fresh: false }));
     }
   }
-  async function loadMedals() { medals = await g.api.medals().catch(() => medals); }
+  async function loadMedals() { medals = await g.api.medals().catch(() => medals); setWinners(medals); }
   async function load() {
     [projects, goods, plans, missions, badges] = await Promise.all([g.api.projects(), g.api.goods(), g.api.bankPlans(), g.api.haraMissions(), g.api.achievements()].map((p) => p.catch(() => [])));
     await Promise.all([refresh(), loadMedals()]);
@@ -142,7 +142,7 @@ export function createPlaces(g) {
   }
 
   /* ---------- رصيدك: the paid balance. No real payment yet: the welcome gift and codes ---------- */
-  const REASONS = { gift: "هدية البداية", code: "كود", captain_tip: "معلومة القبطان", finish_upgrade: "خلّصت تطوير", skip: "خرجت بدري" };
+  const REASONS = { gift: "هدية البداية", code: "كود", captain_tip: "معلومة القبطان", finish_upgrade: "خلّصت تطوير", skip: "خرجت بدري", prize: "جايزة آخر الجولة" };
   const reasonOf = (r) => REASONS[r] || (r.startsWith("challenge:") ? "تحدي كبير" : esc(r));
   function walletScreen() {
     const when = (at) => new Date(at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Cairo" });
@@ -174,7 +174,7 @@ export function createPlaces(g) {
   }
 
   /* ---------- achievements and medals: looks only ---------- */
-  const medalIcon = (m) => (m.kind === "overall" ? ["🥇", "🥈", "🥉"][m.rank - 1] : "🏅");
+  const medalIcon = (m) => ((m.kind === "overall" || m.kind === "scam") && ["🥇", "🥈", "🥉"][m.rank - 1]) || "🏅";
   const medalRows = (list) => list.map((m) => `<div class="medal${m.name === g.me().name ? " me" : ""}"><span class="medal-ic">${medalIcon(m)}</span><div><b>${esc(m.title)}</b><small>${esc(m.name)} · جولة ${m.round_no}</small></div></div>`).join("");
   function badgesScreen() {
     const done = got.filter((x) => x.done).length, mineMedals = medals.filter((m) => m.name === g.me().name);
@@ -261,5 +261,5 @@ export function createPlaces(g) {
     .map((p) => ({ ...missions.find((x) => x.id === p.id), have: p.have })).filter((x) => x.need)
     .sort((a, b) => b.have / b.need - a.have / a.need)[0];
 
-  return { nextMission, projectList: () => projects, balance, load, refresh, loadMedals, wire, roundEndScreen, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, harbor: harborScreen, wallet: walletScreen, bank: bankScreen, badges: badgesScreen } };
+  return { nextMission, quay: () => quay, goodName, projectList: () => projects, balance, load, refresh, loadMedals, wire, roundEndScreen, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, harbor: harborScreen, wallet: walletScreen, bank: bankScreen, badges: badgesScreen } };
 }

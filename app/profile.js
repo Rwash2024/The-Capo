@@ -21,7 +21,7 @@ export function createProfile(g) {
   const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Cairo" });
   const when = (iso) => new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const table = (rows) => `<dl class="pr-table">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd class="num">${v}</dd></div>`).join("")}</dl>`;
-  const medalIcon = (m) => (m.kind === "overall" ? ["🥇", "🥈", "🥉"][m.rank - 1] : "🏅");
+  const medalIcon = (m) => ((m.kind === "overall" || m.kind === "scam") && ["🥇", "🥈", "🥉"][m.rank - 1]) || "🏅";
 
   function card(p) {
     const rows = [["الاحترام", fmt(p.respect)], ["رقم اللاعب", p.no], ["المستوى", `${p.level} · ${esc(p.level_name || "")}`], ["الترتيب", `${p.rank} من ${p.players}`],

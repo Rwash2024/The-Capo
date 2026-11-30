@@ -1,6 +1,6 @@
 // The Capo, phase 1. The screens only show what the server says; nothing here changes money or energy.
 // window.CAPO_API lets a local test swap in a fake server.
-import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag, EFFECTS, nameTag, FACES, intro } from "./ui.js";
+import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag, EFFECTS, nameTag, winnerRank, FACES, intro } from "./ui.js";
 
 import { createPlaces } from "./places.js";
 import { createGang } from "./gang.js";
@@ -100,7 +100,7 @@ function fillPlan(m) {
   }
   return { times, cost: times * priceOf(m), energy, fullness, coupons: state.coupons - coupons };
 }
-// levels come from the server: respect alone decides them (a level may list other needs, shown only if above zero)
+// levels come from the server: each needs respect and solo robberies (other needs are shown only if above zero)
 let levels = [], career = { group_jobs: 0, projects: 0 };
 // what a level asks for: [label, what I have, what it needs], only the ones it really asks
 const needsOf = (l) => [["احترام", state.respect, l.respect], ["سرقات فردية", state.rob_wins || 0, l.wins], ["سرقات جماعية", career.group_jobs, l.group_jobs], ["وحدات مشاريع", career.projects, l.projects]].filter((x) => x[2] > 0);
@@ -357,7 +357,7 @@ const EXPLAIN = [
     ["fullness", "soup", "الشبع", () => "كل أكلة أو مشروب بيزوّده، وبينزل نقطة كل دقيقتين. لو وصل 100 هتنام 5 دقايق ومتعرفش تسرق ولا تطلب. اللعبة بتنبّهك قبل الطلب اللي هينيّمك، و\"املا طاقتي\" بيقف لوحده قبل النوم."],
     ["health", "heart-pulse", "الصحة", () => "بتنزل في الخناقات، وبترجع نقطة كل دقيقتين. لو وصلت صفر بتدخل المستشفى من 10 لـ 30 دقيقة. ولو أقل من 20 مينفعش تتخانق، والعيادة بتعالجك بفلوس اللعبة."],
     ["cash", "banknote", "الفلوس", () => `بتيجي من السرقة، ومهمات الحارة، والمشاريع، والتجارة. في البنك عندك <b class="num">${fmt(state.bank || 0)}$</b>. ولما الخناقات تفتح، اللي في إيدك بس هو اللي هيبقى معرض للسرقة.`],
-    ["level", "trending-up", "المستوى", () => `المستوى <b>بالاحترام</b> بس: لما احترامك يوصل للرقم المطلوب السيرفر بيطلّعك لوحده، واللي وصلتله مبينزلش. فيه 15 مستوى، وكل مستوى بيفتح 3 سرقات أصعب وبتكسّب أكتر، وأكبر السرقات كمان بتستنى يوم معيّن في الجولة. وكل مستوى بيزوّد أقصى كوبوناتك 20.`],
+    ["level", "trending-up", "المستوى", () => `كل مستوى ليه <b>شرطين</b>: احترام، وسرقات فردية ناجحة. لما تكمّلهم السيرفر بيطلّعك لوحده، واللي وصلتله مبينزلش. فيه 15 مستوى، وكل مستوى بيفتح 3 سرقات أصعب وبتكسّب أكتر، وأكبر السرقات كمان بتستنى يوم معيّن في الجولة. وكل مستوى بيزوّد أقصى كوبوناتك 20.`],
     ["respect", "crown", "الاحترام", () => "قيمتك دلوقتي، وبيزيد وينقص: كل نقطة مهارة (دراع وعقل وكاريزما) = 100، وكل 100$ في إيدك أو البنك = 1، وكل 20$ في المشاريع = 1، وكل لاعب تكسره = 1,000، ومعاهم اللي كسبته من الشغل الجماعي وكفالة الزميل. السلاح والدرع مبيحسبوش. الترتيب كله بالاحترام."],
     ["coupons", "ticket", "الكوبونات", () => `كل طلب في القهوة بكوبون، والشحن الكامل بكوبون لكل 100 طاقة. بتبدأ الجولة بـ 200، وبييجي كوبون كل 20 دقيقة (72 في اليوم الحقيقي) لحد <b class="num">${state.max_coupons}</b>. المطعم مبياخدش كوبونات.`],
     ["day", "clock", "يوم اللعبة", () => `كل يوم لعبة ليه خبر في الجريدة: "حملة" (أصعب وبيكسّب أكتر)، أو "موسم"، أو "سوق نايم"، أو "عفو عام" (حجز أقصر)، أو "قعدة حلوة" (القهوة والمطعم أرخص). وفي أيام فيها <b>"صيدة النهارده"</b>: سرقة خاصة بمكسب ×2 ليوم واحد بس. وآخر 8 أيام في الجولة كل سرقة بـ +50%. يوم اللعبة 6 ساعات، يعني 4 أيام لعبة في اليوم الحقيقي. الجولة دي <b class="num">${roundDays()}</b> يوم لعبة، والساعة فوق بتوقيت القاهرة للكل.`],
@@ -466,7 +466,7 @@ function pathScreen() {
   return careerTabs() + page("scene-city", "trending-up", "طريقك في البلد", "المسيرة", `انت مستوى <b class="num">${state.level}</b> · ${esc(levelName())} · احترامك <b class="num">${fmt(state.respect)}</b>`,
     `<div class="d-panel"><h4>مستوى ${sel.level} · ${esc(sel.name)} <small>${done ? "وصلتله" : "لسه"}</small></h4>
        ${done ? "" : needsOf(sel).map(needRow).join("")}
-       ${done ? "" : '<p class="dim">الترقية بتحصل لوحدها لما احترامك يوصل. واللي وصلتله مبينزلش.</p>'}
+       ${done ? "" : '<p class="dim">لازم الشرطين، والترقية بتحصل لوحدها. واللي وصلتله مبينزلش.</p>'}
        <div class="opens">${levelOpens(sel.level).map(([ic, label, text]) => `<div>${icon(ic)}<span><b>${label}</b><small>${esc(text)}</small></span></div>`).join("")}</div>
        ${done ? "" : '<button class="mini" data-go="rob">روح اسرق</button>'}</div>
      <div class="ladder">${levels.map(node).join("")}</div>`);
@@ -509,14 +509,24 @@ function goalsPanel() {
 }
 
 /* ---------- screens ---------- */
-// the top of the newspaper: today's event and today's catch, with the time left in this game day
+// the events of the day, each with its picture: what is happening now and where to go for it. No dice, no luck games
+const EVENT_ART = { normal: "district-hara", crackdown: "scene-jail", season: "district-towers", slump: "scene-cafe", amnesty: "scene-jail", cafe_deal: "scene-cafe", final: "scene-city" };
+// the same prizes the server pays when the round ends
+const PRIZES = [3000, 2000, 1000, 500, 500];
+const evCard = (to, art, tag, title, text, cls = "", extra = "") => `<button class="nc ev${cls}" data-go="${to}"${extra}><img class="nc-img" src="art/${art}.jpg" alt=""><span class="nc-txt"><small>${tag}</small><b>${title}</b><span>${text}</span></span><i class="nc-go">‹</i></button>`;
 function dayNews() {
-  const e = ev(), c = catchOp(), ends = dayEnds();
+  const e = ev(), c = catchOp(), ends = dayEnds(), q = places.quay(), next = q?.next?.[0];
   const left6 = ends ? `<b class="num" data-until="${ends}">${clock(left(ends))}</b>` : "";
-  const eventBox = `<div class="day-news ev-${e.kind}"><small>خبر اليوم ${roundDay()} · فاضل ${left6}</small><b>${esc(e.name)}</b><span>${esc(e.note)}</span></div>`;
-  const catchBox = c ? `<button class="day-news catch" data-go="rob" data-mission-op="${c.id}"><small>${icon("target")} صيدة النهارده · بس لحد آخر اليوم</small><b>${esc(c.name)}</b>
-      <span>${DISTRICTS[c.district]} · ${isOpen(c) ? `فرصتك ${chanceOf(c)}% · حوالي ${fmt(average(c))}$ (مكسب ×2)` : `بتتفتح في مستوى ${c.min_level}`}</span></button>` : "";
-  return `<div class="day-row${c ? " two" : ""}">${eventBox}${catchBox}</div>`;
+  const ship = q?.now ? evCard("harbor", "district-port", "رصيف المراكب", "مركب في الميناء", `عايز ${esc(places.goodName(q.now))} وبيدفع أغلى. هيمشي مع آخر اليوم.`, " ev-hot")
+    : next ? evCard("harbor", "scene-quay", "رصيف المراكب", `المركب الجاي يوم ${next.day}`, "جهّز البضاعة من دلوقتي، والقبطان عارف هو عايز إيه.") : "";
+  return `<div class="news-mast small"><h4>الأحداث <small>يوم ${roundDay()} · فاضل ${left6}</small></h4></div>
+    <div class="nc-grid">
+      ${evCard("rob", EVENT_ART[e.kind] || "district-hara", "خبر اليوم", esc(e.name), esc(e.note), ` ev-${e.kind}`)}
+      ${c ? evCard("rob", `district-${c.district}`, "صيدة النهارده · بس لحد آخر اليوم", esc(c.name), isOpen(c) ? `فرصتك ${chanceOf(c)}% · حوالي ${fmt(average(c))}$ (مكسب ×2)` : `بتتفتح في مستوى ${c.min_level}`, " ev-hot", ` data-mission-op="${c.id}"`) : ""}
+      ${ship}
+      ${evCard("street", "scene-gang", "شلل الشارع", "ناقصهم رجالة", "سرقات جماعية بفلوس واحترام أكبر، من غير ما تكون في شلّة.")}
+      ${evCard("rank", "scene-elders", `جوايز الجولة · يوم ${roundDay()} من ${roundDays()}`, `الأول ياخد ${fmt(PRIZES[0])} رصيد`, "أول خمسة بالاحترام وأول خمسة نصابين ليهم جوايز لما الجولة تخلص.", " wide shine")}
+    </div>`;
 }
 
 function homeScreen() {
@@ -533,7 +543,6 @@ function homeScreen() {
         ${card("rob", "district-towers", "السرقة", `${allOps.filter((o) => !o.special).length} سرقة في 5 أحياء`, "كل نجاح بيزوّد فلوسك واحترامك")}
         ${card("cafe", "scene-cafe", "القهوة", "الطاقة خلصت؟", "15 مشروب، كل طلب بكوبون")}
         ${card("food", "scene-elders", "المطعم", "أكلة تشحن أكتر", "15 أكلة بالفلوس، بس بتشبّع")}
-        ${card("rank", "scene-city", "الجولة", `يوم ${roundDay()} من ${roundDays()}`, "في الآخر الترتيب بيتحسم")}
       </div>
     </article>
     <aside class="side">
@@ -727,10 +736,13 @@ function rankCard(r, big) {
     <span class="rk-who"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} - ${r.level}${r.medals ? ` · 🏅 ${r.medals}` : ""}</small><small>الاحترام: <span class="num">${fmt(r.respect)}</span></small></span>
     ${rankTab === "respect" ? "" : `<span class="rk-val"><b class="num">${fmt(r.value)}</b><small>${unit}</small></span>`}</div>`;
 }
+const prizePanel = () => `<div class="d-panel prizes"><h4>جوايز آخر الجولة <small>بالاحترام، وبأوائل النصابين</small></h4>
+  ${[["🥇 الأول", "إطار دهبي، ولقب «البطل»، وتأثير اسم «تاج البطل»"], ["🥈 التاني", "إطار فضي، ولقب «الوصيف»، وتغيير اسم زيادة"], ["🥉 التالت", "إطار برونزي ولقب «التالت»"], ["الرابع", "ميدالية في ملفك"], ["الخامس", "ميدالية في ملفك"]]
+    .map(([place, perk], i) => `<div class="log-row"><span><b>${place}</b> · ${perk}</span><b class="num">${fmt(PRIZES[i])} رصيد</b></div>`).join("")}</div>`;
 function rankScreen() {
   const tabs = `<div class="g-tabs rank-tabs">${RANK_KINDS.map(([k, label]) => `<button data-rank-tab="${k}" class="${rankTab === k ? "on" : ""}">${label}</button>`).join("")}</div>`;
   const head = (body) => page("scene-elders", "trophy", `الجولة الأولى · يوم ${roundDay()} من ${roundDays()}`, "الترتيب", "مين الكبير في البلد النهارده", tabs + body);
-  if (rankTab === "scam") return head(`${scammers.screen()}<button class="mini" data-go="rank">حدّث الترتيب</button>`);
+  if (rankTab === "scam") return head(`${prizePanel()}${scammers.screen()}<button class="mini" data-go="rank">حدّث الترتيب</button>`);
   if (rankTab === "gangs") {
     return head(`<div class="list one">${gangRanks.map((g, i) => `<div class="rk-card"><b class="rk-no num">#${i + 1}</b><span class="rk-who"><b>${esc(g.name)}</b><small>الريس ${esc(g.boss || "")} · ${g.members}/${g.cap}</small></span><span class="rk-val"><b class="num">${fmt(g.respect)}</b><small>احترام</small></span></div>`).join("") || '<p class="dim">لسه مفيش شلل.</p>'}</div>`);
   }
@@ -742,7 +754,7 @@ function rankScreen() {
       <select data-rank-level aria-label="المستوى">${option("", "كل المستويات", rankBy.level)}${levels.map((l) => option(l.level, `مستوى ${l.level}`, rankBy.level)).join("")}</select>
       <form class="rk-search" data-rank-form><input class="text-in" data-rank-search maxlength="16" value="${esc(rankBy.search)}" placeholder="ابحث عن لاعب" aria-label="ابحث عن لاعب"><button class="mini" type="submit">دوّر</button></form></div>`;
   const top = rows.filter((r) => r.rank <= 3), rest = rows.filter((r) => r.rank > 3);
-  return head(`${filters}${top.length ? `<div class="rk-podium">${top.map((r) => rankCard(r, true)).join("")}</div>` : ""}
+  return head(`${rankTab === "respect" ? prizePanel() : ""}${filters}${top.length ? `<div class="rk-podium">${top.map((r) => rankCard(r, true)).join("")}</div>` : ""}
     <div class="rk-rest">${rest.map((r) => rankCard(r)).join("")}</div>${rows.length ? "" : '<p class="dim">مفيش حد بالمواصفات دي.</p>'}<button class="mini" data-go="rank">حدّث الترتيب</button>`);
 }
 
@@ -760,7 +772,7 @@ function facePicker() {
 function effectPicker() {
   const choice = (key, label) => `<button class="fx-choice${(me.name_effect || "") === key ? " on" : ""}" data-effect="${key}" aria-pressed="${(me.name_effect || "") === key}">${nameTag(me.name, key)}<small>${label}</small></button>`;
   return `<div class="d-panel"><h4>تأثير اسمك <small>ببلاش في فترة التجربة، ومبيزوّدش قوة</small></h4>
-    <div class="fx-grid">${choice("", "من غير")}${Object.entries(EFFECTS).map(([k, v]) => choice(k, v)).join("")}</div></div>`;
+    <div class="fx-grid">${choice("", "من غير")}${Object.entries(EFFECTS).filter(([k]) => k !== "crown" || winnerRank(me.name) === 1).map(([k, v]) => choice(k, v)).join("")}</div></div>`;
 }
 
 /* ---------- "how to play": the beginner's guide, in our words and our real rules. Keep in step with the server ---------- */
@@ -783,7 +795,7 @@ const GUIDE = [
   ["hammer", "ورشة الأسطى: السلاح والدرع", () => `<p>في الورشة ${gear.filter((g) => g.kind === "weapon").length} سلاح و${gear.filter((g) => g.kind === "armor").length} درع بفلوس اللعبة بس، وكل حاجة بتتفتح بمستوى. <b>السلاح</b> بيتزاد على قوة سرقتك فالفرصة بتعلى، و<b>الدرع</b> بيقلل مدة الحجز لحد 40%. ولما الخناقات تفتح هيبقوا قوة الضرب والدفاع.</p>
       <p>بتستخدم سلاح واحد ودرع واحد، وتقدر تبدّل بين اللي اشتريته. والعتاد بيتصفر مع الجولة الجديدة.</p>`],
   ["trending-up", "الاحترام والمستويات", () => `<p><b>الاحترام هو قيمتك في البلد</b>، وبيه الترتيب. بيتحسب من اللي معاك دلوقتي: <b>المهارات</b> (كل نقطة = 100)، و<b>الفلوس</b> (كل 100$ = 1)، و<b>المشاريع</b> (كل 20$ = 1)، و<b>كسر اللاعيبة</b> (1,000 للواحد)، و<b>الشغل الجماعي</b>. يعني ممكن ينقص لو صرفت أو اتكسرت. السلاح والدرع مبيحسبوش.</p>
-      <p><b>المستوى بالاحترام بس</b>. المستوى 2 محتاج 10,000، والمستوى 10 محتاج 5 مليون، و15 محتاج 32 مليون. الترقية أوتوماتيك، واللي وصلتله مبينزلش.</p>
+      <p><b>المستوى محتاج احترام وسرقات فردية ناجحة</b>. المستوى 2 محتاج 10,000 احترام و100 سرقة، والمستوى 10 محتاج 5 مليون و1,800، و15 محتاج 32 مليون و4,000. الترقية أوتوماتيك، واللي وصلتله مبينزلش.</p>
       <p>اللعبة مراحل: فيها ${allOps.filter((o) => !o.special).length} سرقة. بتبدأ بـ 3 سرقات سهلة في الحارة، و<b>كل مستوى بيفتحلك 3 سرقات أصعب وبيكسّبوا أكتر</b>، لحد مستوى 15 "الكابو". وأكبر السرقات كمان بتستنى <b>يوم معيّن في الجولة</b> (من يوم 15 لحد يوم 55). الأحياء بتتفتح مع أول سرقة فيها: السوق السودا في 2، والميناء في 3، والأبراج في 5، والصحرا في 6.</p>
       <p>السرقة المقفولة بتبان في آخر القايمة بقفل ومستواها أو يومها، والحي المقفول بيبان رمادي. وتحت السرقة بتلاقي إيه اللي هيتفتح في المستوى الجاي.</p>`],
   ["newspaper", "يوم اللعبة والجريدة", () => `<p>يوم اللعبة <b>6 ساعات</b>، والجولة ${roundDays()} يوم لعبة. كل يوم ليه <b>خبر</b> في أول الجريدة بيغيّر اللعب: "حملة" (أصعب وبيكسّب أكتر)، و"موسم"، و"سوق نايم"، و"عفو عام"، و"قعدة حلوة" (القهوة أرخص).</p>
@@ -803,7 +815,7 @@ const GUIDE = [
       <p><b>الريس</b> يقبل ويدعي ويطرد ويسحب من الخزنة ويحل الشلّة. <b>الدراع اليمين</b> (واحد بس) يقبل ويدعي. وأي عضو يتبرّع للخزنة، وكل حركة بتتسجل والأعضاء كلهم شايفينها.</p>
       <p><b>سرقة الشلّة:</b> 3 أعضاء، كل واحد بـ 20 طاقة، وأي واحد منهم ينفّذ لما العدد يكمل. المكسب بيتقسم وجزء للخزنة، ولو فشلت اللي نفّذ بس بيتحجز. و<b>مهام الشلّة</b> 3 مهام كل يوم لعبة جوايزها للخزنة. ولو زميلك في الحجز تقدر تدفع كفالته من جيبك (وتاخد احترام)، أو الريس والدراع اليمين من الخزنة.</p>
       <p>لو خرجت أو اتطردت بتستنى يوم قبل ما تدخل شلّة تانية. ترتيب الشلل بمجموع احترام أعضائها. وبين الجولات الاسم والشعار بيفضلوا، والخزنة بتتصفر.</p>`],
-  ["award", "الإنجازات والميداليات", () => `<p><b>الإنجازات</b> بتاخدها وانت بتلعب. و<b>الميداليات</b> بتتوزع لما الجولة تخلص: أول 3 بالاحترام، وأحسن واحد في كل شخصية وكل بلد، وملك السرقات، وأكبر خزنة. الاتنين شكل بس، مبيزوّدوش قوة. وشارة ⭐ من أبطال النهارده.</p>`],
+  ["award", "الإنجازات والميداليات", () => `<p><b>جوايز آخر الجولة</b> لأول 5 بالاحترام ولأول 5 نصابين: ${PRIZES.map(fmt).join(" و")} رصيد، ومعاها إطارات وألقاب. التفاصيل فوق صفحة الترتيب.</p><p><b>الإنجازات</b> بتاخدها وانت بتلعب. و<b>الميداليات</b> بتتوزع لما الجولة تخلص: أول 3 بالاحترام، وأحسن واحد في كل شخصية وكل بلد، وملك السرقات، وأكبر خزنة. الاتنين شكل بس، مبيزوّدوش قوة. وشارة ⭐ من أبطال النهارده.</p>`],
   ["trending-up", "المسيرة", () => `<p>مربع <b>المسيرة</b> فيه سلّم المستويات الـ15: دوس على أي مستوى تشوف شروطه وهيفتحلك إيه. ومعاه المهمات والإنجازات. مفيش مستوى بياخد منك حاجة.</p>`],
   ["map", "مهمات الحارة", () => `<p>كل مستوى من 1 لـ 10 بيفتح 3 مهمات بجوايز، وفيه تحديات كبيرة على مدار الجولة بتدّي <b>رصيد</b> كمان. اللي عملته قبل كده محسوب.</p>`],
   ["store", "المشاريع", () => `<p>اشتري مشروع يجيبلك فلوس كل يوم لعبة، ولمّ الإيراد قبل ما يعدي 4 أيام. كل وحدة جديدة أغلى. والمشاريع بتتحسب في احترامك، وعدد وحداتها شرط للمستوى.</p>
