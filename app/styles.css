@@ -323,6 +323,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 .vault{font-size:30px;color:var(--green)}
 .log-row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:5px 0;border-top:1px solid var(--rule)}.log-row small{color:var(--dim);flex:none}
 /* the opening scene */
+.intro.auto .in-go,.intro.auto .in-skip{display:none}
 .intro{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#05070d;overflow:hidden;transition:opacity .9s ease}
 .intro.out{opacity:0;pointer-events:none}
 .in-bg{position:absolute;inset:-5%;background:url("art/scene-city.jpg") center 45%/cover,#05070d;filter:blur(3px) brightness(.35);animation:inZoom 9s ease-out both}

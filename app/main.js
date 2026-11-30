@@ -904,5 +904,5 @@ addEventListener("scroll", () => {
 }, { passive: true });
 
 api.onAuth(boot);
-intro(); // covers the screen while the game loads underneath
+intro(api.session().then(Boolean).catch(() => false)); // covers the screen while the game loads underneath
 boot();

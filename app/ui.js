@@ -32,11 +32,50 @@ export function toggleSound() {
   soundOn = !soundOn;
   try { localStorage.setItem("capo-sound", soundOn ? "on" : "off"); } catch { /* private window */ }
 }
-export function sfx(name, volume = 0.5) {
-  if (!soundOn) return;
-  const a = new Audio(`sfx/${name}.mp3`);
-  a.volume = volume;
-  a.play().catch(() => {});
+// Web Audio: phones block a new <audio> that starts after a server answer, but once a tap has woken this
+// context every later sound plays. Every tap wakes it again, because phones put it to sleep in the background
+const SOUND_FILES = ["cash", "heartbeat", "hit", "intro", "jail-door", "join", "notify"];
+let ctx = null, waiting = [];
+const buffers = {};
+function load(name) {
+  return (buffers[name] ||= fetch(`sfx/${name}.mp3`)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no sound file"))))
+    .then((data) => new Promise((ok, no) => ctx.decodeAudioData(data, ok, no)))
+    .catch(() => { delete buffers[name]; return null; }));
+}
+function audio() {
+  const Context = window.AudioContext || window.webkitAudioContext;
+  if (!ctx && Context) {
+    ctx = new Context();
+    SOUND_FILES.forEach(load);
+  }
+  return ctx;
+}
+async function play(name, volume) {
+  const buffer = await load(name);
+  if (!buffer) return;
+  const source = ctx.createBufferSource(), gain = ctx.createGain();
+  source.buffer = buffer;
+  gain.gain.value = volume;
+  source.connect(gain).connect(ctx.destination);
+  source.start();
+}
+// sounds asked for while the context slept: play the ones still on time, drop the rest
+function flush() {
+  if (ctx?.state !== "running") return;
+  const due = waiting.filter((w) => Date.now() <= w.until);
+  waiting = [];
+  due.forEach((w) => play(w.name, w.volume));
+}
+const wake = () => { if (soundOn && audio()) ctx.resume().then(flush).catch(() => {}); };
+["pointerdown", "touchend", "click", "keydown"].forEach((type) => addEventListener(type, wake, { capture: true, passive: true }));
+
+// patience: how long a sound may wait for the first tap before it is no longer worth playing
+export function sfx(name, volume = 0.5, patience = 800) {
+  if (!soundOn || !audio()) return;
+  if (ctx.state === "running") return void play(name, volume);
+  waiting.push({ name, volume, until: Date.now() + patience });
+  ctx.resume().then(flush).catch(() => {});
 }
 
 export function toast(text, good = true) {
@@ -90,8 +129,9 @@ export function fireworks() {
   }, burst * 220));
 }
 
-/* the opening scene, once per visit (per tab). Entering is a tap, so the sound is allowed to play */
-export function intro() {
+/* the opening scene, once per visit (per tab). A new visitor taps to enter, so the sound is allowed to play.
+   A signed-in player gets the scene alone and goes in by themselves; if the browser holds the sound, it plays on their first tap */
+export function intro(signedIn) {
   try {
     if (sessionStorage.getItem("capo-intro") === "1") return;
   } catch { /* private window */ }
@@ -104,7 +144,10 @@ export function intro() {
     <h1 class="in-title" dir="ltr">The Capo</h1><p class="in-tag">بلد المعلّمين مستنياك</p>
     <button class="big in-go">ادخل البلد</button><button class="in-skip">تخطّي</button></div>`;
   document.body.append(box);
+  let closed = false;
   const close = (play) => {
+    if (closed) return;
+    closed = true;
     if (play) sfx("intro", 0.8);
     try { sessionStorage.setItem("capo-intro", "1"); } catch { /* private window */ }
     box.classList.add("out");
@@ -113,4 +156,12 @@ export function intro() {
   box.querySelector(".in-go").onclick = () => close(true);
   box.querySelector(".in-skip").onclick = () => close(false);
   box.querySelector(".in-go").focus({ preventScroll: true });
+  // the answer comes well before the buttons fade in, so a signed-in player never sees them
+  signedIn?.then((yes) => {
+    if (!yes || closed) return;
+    box.classList.add("auto");
+    sfx("intro", 0.8, 10000);
+    box.onclick = () => close(false); // a tap skips the wait
+    setTimeout(() => close(false), 2800);
+  });
 }
