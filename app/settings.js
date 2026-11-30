@@ -6,7 +6,7 @@ const calm = () => { try { return localStorage.getItem("capo-calm") === "1"; } c
 const applyCalm = (on) => document.body.classList.toggle("calm", on);
 applyCalm(calm());
 
-const WHY = [["robbery", "سرقة"], ["order", "طلب"], ["fill_up", "املا طاقتي"], ["full_refill", "شحن كامل"], ["bail", "كفالة"], ["digestive", "مهضّم"], ["mission", "جايزة المعلّم"], ["daily", "مهمة اليوم"],
+const WHY = [["robbery", "سرقة"], ["order", "طلب"], ["fill_up", "املا طاقتي"], ["full_refill", "شحن كامل"], ["bail", "كفالة"], ["digestive", "مهضّم"], ["store_refund", "رجّعنا توسيع المخزن"], ["mission", "جايزة المعلّم"], ["daily", "مهمة اليوم"],
   ["hara", "مهمة الحارة"], ["gear", "عتاد من الورشة"], ["train", "تمرين"], ["project", "مشروع"], ["income", "إيراد المشاريع"], ["buy_goods", "شرا بضاعة"], ["sell_goods", "بيع بضاعة"],
   ["invest_return", "رجوع استثمار"], ["invest", "استثمار"], ["bank", "البنك"], ["start", "بداية الجولة"],
   ["gang_create", "إنشاء شلّة"], ["gang_donate", "إيداع في خزنة الشلّة"], ["gang_withdraw", "سحب من خزنة الشلّة"], ["gang_job", "سرقة الشلّة"], ["street_job", "سرقة جماعية"],

@@ -51,7 +51,6 @@ export function createPlaces(g) {
   }
 
   /* ---------- upgrades: they take game days, one at a time ---------- */
-  const STORE_COSTS = [25000, 75000, 200000, 500000, 1200000];
   const gameDays = (n) => (n === 1 ? "يوم لعبة" : n === 2 ? "يومين لعبة" : `${n} أيام لعبة`);
   const up = (item) => ups.find((u) => u.item === item);
   const stage = (item) => up(item)?.level || 0;
@@ -92,11 +91,11 @@ export function createPlaces(g) {
 
   /* ---------- warehouse ---------- */
   function storeScreen() {
-    const free = market[0]?.room ?? 0, room = Math.max(0, free), size = 100 + 50 * (S().level - 1) + 100 * stage(0), held = market.reduce((n, x) => n + x.qty, 0), ship = market.find((m) => m.ship);
+    const held = market.reduce((n, x) => n + x.qty, 0), ship = market.find((m) => m.ship);
     const card = (m) => {
       const good = goods.find((x) => x.id === m.good_id);
       if (!good) return "";
-      const max = Math.max(0, Math.min(room, Math.floor(S().cash / m.price)));
+      const max = Math.max(0, Math.floor(S().cash / m.price));
       const gain = m.sell * m.qty - m.paid;
       const level = m.price < good.base_price * 0.95 ? '<span style="color:var(--green)">رخيصة</span>' : m.price > good.base_price * 1.15 ? '<span style="color:var(--blood)">غالية</span>' : "سعر عادي";
       return `<div class="gear stock${m.ship ? " on" : ""}"><div class="gear-ic">${icon(m.ship ? "ship" : "package")}</div>
@@ -104,18 +103,18 @@ export function createPlaces(g) {
         <div class="gear-act trade">
           <input type="number" inputmode="numeric" min="1" max="${max}" placeholder="${max}" value="${esc(typed.qty[m.good_id] ?? "")}" data-qty="${m.good_id}" aria-label="كمية ${esc(good.name)}">
           <button class="mini buy" data-buy-good="${m.good_id}" ${max ? "" : "disabled"}>اشتري</button>
-          <button class="mini claim" data-sell-good="${m.good_id}" ${m.can_sell ? "" : "disabled"}>بيع الكل</button></div></div>`;
+          <button class="mini claim" data-sell-good="${m.good_id}" ${m.can_sell ? "" : "disabled"}>${m.ship ? "بيع للمركب" : "بيع الكل"}</button></div></div>`;
     };
-    return g.page("district-black", "package", "تحت الأرض في السوق السودا", "المخزن", room ? `فاضي <b class="num">${fmt(room)}</b> من <b class="num">${fmt(size)}</b> مكان` : `المخزن مليان: معاك <b class="num">${fmt(held)}</b> والمساحة <b class="num">${fmt(size)}</b>`,
-      `${room ? "" : `<div class="hint">${icon("package")} <b>مفيش مكان تشتري.</b> بيع حاجة، أو وسّع المخزن.${held > size ? " البضاعة الزيادة بتفضل معاك ومبتضيعش." : ""}</div>`}
-       ${ship ? `<div class="hint">${icon("ship")} <b>مركب في الميناء</b> بيشتري ${esc(goods.find((x) => x.id === ship.good_id)?.name || "")} بسعر عالي، النهارده بس.</div>` : ""}
-       <p class="dim">اشتري لما السعر يبقى رخيص وبيع لما يغلى. السعر بيتغير كل يوم لعبة، ومينفعش تبيع في نفس اليوم اللي اشتريت فيه. سيب خانة الكمية فاضية علشان تشتري أقصى حاجة. والمخزن بيكبر مع كل مستوى، وكمان بالتوسيع (+100 مكان).</p>
-       <div class="d-panel"><h4>توسيع المخزن</h4>${upgradeBox(0, STORE_COSTS[stage(0)] || 0)}</div>
+    return g.page("district-black", "package", "تحت الأرض في السوق السودا", "المخزن", held ? `معاك <b class="num">${fmt(held)}</b> وحدة` : "المخزن فاضي",
+      `${ship ? `<div class="hint">${icon("ship")} <b>مركب في الميناء</b> بيشتري ${esc(goods.find((x) => x.id === ship.good_id)?.name || "")} بسعر عالي، النهارده بس. ${shipRoom()}</div>` : ""}
+       <p class="dim">المخزن من غير حد: اشتري على قد فلوسك. السعر بيتغير كل يوم لعبة، ومينفعش تبيع في نفس اليوم اللي اشتريت فيه. سيب خانة الكمية فاضية علشان تشتري بكل فلوسك. والمركب بياخد منك بحد أقصى حسب مستواك.</p>
        <div class="gear-list">${market.map(card).join("")}</div>`);
   }
 
   /* ---------- the ships' quay: who is docked today, who is coming, and the captain's tip ---------- */
   const goodName = (id) => goods.find((x) => x.id === id)?.name || "";
+  const shipRoom = () => (quay?.left === undefined ? "" : `هياخد منك لسه بـ <b class="num">${fmt(quay.left)}$</b>.`);
+  const shipTakes = (m) => (quay?.left === undefined ? m.qty : Math.min(m.qty, Math.floor(quay.left / m.sell)));
   // a countdown to the start of a game day
   const until = (day) => { const at = g.dayStart(day); return at ? `<b class="num" data-until="${at}">${clock(left(at))}</b>` : ""; };
   function harborScreen() {
@@ -126,7 +125,8 @@ export function createPlaces(g) {
       ? `<div class="d-panel docked"><h4>مركب راسي دلوقتي <small>هيمشي بعد ${until(quay.day + 1)}</small></h4>
           <p class="ship-wants">${icon("ship")} عايز <b>${esc(goodName(quay.now))}</b></p>
           ${m ? `<p class="dim">بيشتري الوحدة بـ ${money(m.sell)} (سعرها في السوق النهارده ${money(m.price)}). ${m.qty ? `معاك <b class="num">${fmt(m.qty)}</b>.` : "مفيش معاك منها."}</p>` : ""}
-          <button class="big" data-sell-good="${quay.now}" ${m?.can_sell ? "" : "disabled"}>${m?.can_sell ? `بيع الكل · ${fmt(m.sell * m.qty)}$` : m?.qty ? "اشتريتها النهارده: البيع من بكرة" : "مفيش حاجة تبيعها"}</button></div>`
+          <button class="big" data-sell-good="${quay.now}" ${m?.can_sell ? "" : "disabled"}>${!m?.can_sell ? (m?.qty ? "اشتريتها النهارده: البيع من بكرة" : "مفيش حاجة تبيعها") : !shipTakes(m) ? "المركب خد منك كفايته" : `بيع ${fmt(shipTakes(m))} · ${fmt(m.sell * shipTakes(m))}$`}</button>
+          <small class="dim">المركب بياخد من كل واحد بحد أقصى ${money(quay.cap || 0)} حسب مستواه. ${shipRoom()}</small></div>`
       : `<div class="d-panel center-box"><p>${icon("anchor")} الرصيف فاضي دلوقتي</p>${next ? `<small class="dim">أقرب مركب بعد ${until(next.day)}</small>` : ""}</div>`;
     const rows = quay.next.map((n) => `<div class="log-row"><span>${icon("ship")} يوم <b class="num">${n.day}</b> · ${n.good_id ? `عايز <b>${esc(goodName(n.good_id))}</b>` : "عايز إيه؟ محدش يعرف"}</span><small>بعد ${until(n.day)}</small></div>`).join("");
     // the captain is always there; what he says changes once his tip is paid for. His lines are our own
@@ -144,7 +144,7 @@ export function createPlaces(g) {
   }
 
   /* ---------- رصيدك: the paid balance. No real payment yet: the welcome gift and codes ---------- */
-  const REASONS = { gift: "هدية البداية", code: "كود", captain_tip: "معلومة القبطان", finish_upgrade: "خلّصت تطوير", skip: "خرجت بدري", prize: "جايزة آخر الجولة" };
+  const REASONS = { gift: "هدية البداية", code: "كود", captain_tip: "معلومة القبطان", finish_upgrade: "خلّصت تطوير", skip: "خرجت بدري", prize: "جايزة آخر الجولة", store_refund: "رجّعنا توسيع المخزن" };
   const reasonOf = (r) => REASONS[r] || (r.startsWith("challenge:") ? "تحدي كبير" : esc(r));
   function walletScreen() {
     const when = (at) => new Date(at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Cairo" });
@@ -216,11 +216,11 @@ export function createPlaces(g) {
     on("[data-collect]", () => run(async () => { const r = await g.api.collectProjects(); g.setState(r.state); sfx("cash"); toast(`لمّيت ${fmt(r.amount)}$`); }));
     on("[data-buy-good]", (d) => {
       const m = market.find((x) => x.good_id === Number(d.buyGood));
-      const max = Math.min(m.room, Math.floor(S().cash / m.price)), n = Math.floor(Number(typed.qty[m.good_id] || max));
+      const max = Math.floor(S().cash / m.price), n = Math.floor(Number(typed.qty[m.good_id] || max));
       if (!(n > 0)) return toast("اكتب الكمية.", false);
       run(async () => { g.setState(await g.api.buyGoods(m.good_id, n)); typed.qty[m.good_id] = ""; sfx("join"); toast(`اشتريت ${fmt(n)}`); });
     });
-    on("[data-sell-good]", (d) => run(async () => { const r = await g.api.sellGoods(Number(d.sellGood)); g.setState(r.state); sfx("cash"); toast(`بعت بـ ${fmt(r.amount)}$ (${r.profit >= 0 ? "مكسب" : "خسارة"} ${fmt(Math.abs(r.profit))}$)`, r.profit >= 0); }));
+    on("[data-sell-good]", (d) => run(async () => { const r = await g.api.sellGoods(Number(d.sellGood)); g.setState(r.state); sfx("cash"); toast(`بعت ${fmt(r.qty)} بـ ${fmt(r.amount)}$ (${r.profit >= 0 ? "مكسب" : "خسارة"} ${fmt(Math.abs(r.profit))}$)${r.left ? ` · فاضل معاك ${fmt(r.left)}` : ""}`, r.profit >= 0); }));
     on("[data-tip]", async () => {
       if (await g.ask("معلومة من القبطان", `<img class="captain" src="art/scene-captain.jpg" alt=""><p>بـ <b class="num">${fmt(quay.tip_price)}</b> رصيد، هتعرف المركب الجاي عايز إيه.</p>`, "ادفع", "لأ"))
         run(async () => { const r = await g.api.buyTip(); g.setState(r.state); sfx("cash"); toast(`المركب الجاي عايز ${goodName(r.good_id)}`); });
