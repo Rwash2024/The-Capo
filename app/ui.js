@@ -1,4 +1,6 @@
 // Small shared pieces: formatting, icons, sounds, toasts and the robbery effects.
+import { SUPABASE_URL } from "./config.js";
+
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const fmt = (n) => Number(n).toLocaleString("en-US");
 export const left = (iso) => Math.max(0, Math.ceil((new Date(iso || 0) - Date.now()) / 1000));
@@ -8,7 +10,9 @@ export const clock = (s) => (s >= 3600 ? Math.floor(s / 3600) + ":" + String(Mat
 const CLASS_ART = { "الحرامي": "thief", "البلطجي": "bully", "التاجر": "merchant", "المخلّص": "fixer" };
 // extra portraits a player can pick instead of the character's own
 export const FACES = { boss: "المعلّم", hood: "ابن الليل", hat: "أبو برنيطة", cap: "الكابتن", sharp: "القنّاص", pasha: "الباشا" };
-export const face = (cls, female, avatar) => (FACES[avatar] ? `art/face-${avatar}.jpg` : `art/avatar-${CLASS_ART[cls] || "thief"}-${female ? "f" : "m"}.jpg`);
+// a player's picture: their own upload ("p/..."), one of the drawn portraits, or their character's
+export const face = (cls, female, avatar) => (avatar?.startsWith("p/") ? `${SUPABASE_URL}/storage/v1/object/public/avatars/${encodeURI(avatar.slice(2))}`
+  : FACES[avatar] ? `art/face-${avatar}.jpg` : `art/avatar-${CLASS_ART[cls] || "thief"}-${female ? "f" : "m"}.jpg`);
 
 /* countries a player can pick; flags are drawn by flag-icons (MIT) because Windows has no flag emoji */
 export const COUNTRIES = { EG: "مصر", SA: "السعودية", AE: "الإمارات", KW: "الكويت", QA: "قطر", BH: "البحرين", OM: "عُمان", JO: "الأردن", PS: "فلسطين", LB: "لبنان",

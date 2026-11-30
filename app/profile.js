@@ -1,7 +1,7 @@
 // The profile page: mine from the "ملفي" button, anyone else's by tapping their card. Shows what the server says.
 import { esc, fmt, icon, face, flag, nameTag, toast } from "./ui.js";
 
-// g: api, render(), go(screen), settings = the settings tab of my own profile
+// g: api, render(), go(screen), settings = the settings tab of my own profile, act, ask
 export function createProfile(g) {
   let who = null, data = null, tab = "card";
 
@@ -49,12 +49,18 @@ export function createProfile(g) {
       <div class="pr-head"><span class="p-face"><img class="avatar big-face" src="${face(p.class, p.female, p.avatar)}" alt=""><i class="dot${p.online ? " on" : ""}"></i></span>
         <div class="pr-name"><h2>${flag(p.country)} ${nameTag(p.name, p.name_effect)}</h2><span>${esc(p.class)} · ${p.level} ${esc(p.level_name || "")}</span><small>${p.online ? "متصل دلوقتي" : "آخر دخول " + when(p.last_seen)}</small></div>
         <b class="pr-rank num" title="الترتيب">#${p.rank}</b></div>
+      ${!p.own && p.avatar?.startsWith("p/") ? `<button class="mini report" data-report="${esc(p.name)}">${icon("flag")} بلّغ عن الصورة</button>` : ""}
       ${p.bio ? `<p class="pr-bio">${esc(p.bio)}</p>` : ""}
       <div class="g-tabs">${tabs.map(([k, v]) => `<button data-pr-tab="${k}" class="${tab === k ? "on" : ""}">${v}</button>`).join("")}</div>
       ${tab === "stats" ? stats(p) : tab === "visitors" ? visitors(p) : tab === "settings" ? g.settings.screen() : card(p)}
       ${p.own ? "" : `<button class="mini" data-go="players">${icon("arrow-right")} رجوع للاعيبة</button>`}</section>`;
   }
   function wire(root) {
+    root.querySelectorAll("[data-report]").forEach((el) => (el.onclick = async () => {
+      const name = el.dataset.report;
+      if (!(await g.ask("تبليغ عن صورة", "<p>بلّغ بس لو الصورة فيها حاجة مخالفة: عُري، أو عنف، أو إهانة، أو صورة حد من غير إذنه.</p>", "بلّغ", "لأ"))) return;
+      g.act(async () => { await g.api.reportPhoto(name); toast("وصلنا البلاغ"); data = await g.api.profileOf(name); });
+    }));
     if (tab === "settings" && data?.own) g.settings.wire(root);
     root.querySelectorAll("[data-pr-tab]").forEach((el) => (el.onclick = () => { tab = el.dataset.prTab; g.render(); }));
     root.querySelectorAll("[data-profile]").forEach((el) => (el.onclick = () => open(el.dataset.profile || null)));

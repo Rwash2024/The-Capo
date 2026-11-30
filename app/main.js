@@ -9,6 +9,7 @@ import { createFights } from "./fights.js";
 import { createProfile } from "./profile.js";
 import { createSettings } from "./settings.js";
 import { createScammers } from "./ranks.js";
+import { shrinkPhoto } from "./photo.js";
 
 const api = window.CAPO_API || (await import("./api.js")).api;
 const root = document.getElementById("app");
@@ -710,7 +711,10 @@ function rankScreen() {
 // pick your portrait: your character's own, or one of the extra ones
 function facePicker() {
   const choice = (key, label) => `<button class="face-choice${(me.avatar || "") === key ? " on" : ""}" data-face="${key}" aria-pressed="${(me.avatar || "") === key}"><img src="${face(me.class, me.female, key)}" alt=""><small>${label}</small></button>`;
+  const mine = me.avatar?.startsWith("p/");
   return `<div class="d-panel"><h4>صورتك <small>شكل بس، الكل بيشوفها</small></h4>
+    ${mine ? `<div class="own-photo"><img src="${face(me.class, me.female, me.avatar)}" alt=""><span>دي صورتك اللي رفعتها. دوس على أي صورة تحت لو عايز تشيلها.</span></div>` : ""}
+    <label class="mini upload">${icon("upload")} ${mine ? "غيّر صورتك" : "ارفع صورتك"}<input type="file" accept="image/*" data-photo hidden></label>
     <div class="face-grid">${choice("", "صورة شخصيتي")}${Object.entries(FACES).map(([k, v]) => choice(k, v)).join("")}</div></div>`;
 }
 
@@ -914,7 +918,7 @@ const scammers = createScammers({
   api, me: () => me, classes: CLASSES, levelName: (n) => levelName(n), open: (name) => profile.open(name),
 });
 const profile = createProfile({
-  api, render: () => render(), settings,
+  api, render: () => render(), settings, act: (fn) => act(fn), ask: (...a) => ask(...a),
   go: (to) => { screen = to; last = null; scrollTo(0, 0); render(); showScreen(); },
 });
 
@@ -984,10 +988,30 @@ function wire() {
   on("[data-face]", (d) => act(async () => {
     const avatar = d.face || null;
     await api.setAvatar(avatar);
+    if (me.avatar?.startsWith("p/")) await api.removePhotos(me.id).catch(() => {});
     me.avatar = avatar;
     await profile.refresh();
     ranks = await api.leaderboard();
     sfx("join");
+  }));
+  root.querySelectorAll("[data-photo]").forEach((el) => (el.onchange = async () => {
+    const file = el.files[0];
+    el.value = "";
+    if (!file) return;
+    let blob;
+    try { blob = await shrinkPhoto(file); }
+    catch (e) { return toast(e.message, false); }
+    const url = URL.createObjectURL(blob);
+    const yes = await ask("صورتك الجديدة", `<p class="own-photo"><img src="${url}" alt=""><span>الكل هيشوفها. <b>ممنوع</b> صور ناس تانيين من غير إذنهم، أو عُري، أو عنف، أو إهانة، أو أي حاجة مخالفة. اللي يخالف صورته تتشال ورفع الصور يتقفل عليه.</span></p>`, "ارفعها", "لأ");
+    URL.revokeObjectURL(url);
+    if (!yes) return;
+    act(async () => {
+      me.avatar = await api.uploadPhoto(me.id, blob);
+      await profile.refresh();
+      ranks = await api.leaderboard();
+      sfx("join");
+      toast("صورتك اتغيرت");
+    });
   }));
   on("[data-effect]", (d) => act(async () => {
     const effect = d.effect || null;

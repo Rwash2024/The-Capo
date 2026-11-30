@@ -69,6 +69,25 @@ export const api = {
   myAchievements: () => take(db.rpc("my_achievements")),
   medals: () => take(db.rpc("medals_list")),
   setAvatar: (avatar) => take(db.rpc("set_avatar", { p_avatar: avatar })),
+  // a new file every time (so no phone shows an old copy), then the older ones are removed
+  async uploadPhoto(uid, blob) {
+    const box = db.storage.from("avatars");
+    const name = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("") + ".jpg";
+    const { error } = await box.upload(`${uid}/${name}`, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
+    if (error) throw new Error("معرفناش نرفع الصورة. جرّب تاني بعد شوية.");
+    let path;
+    try { path = await take(db.rpc("set_photo", { p_file: name })); }
+    catch (e) { await box.remove([`${uid}/${name}`]); throw e; }
+    await this.removePhotos(uid, name);
+    return path;
+  },
+  async removePhotos(uid, keep) {
+    const box = db.storage.from("avatars");
+    const { data } = await box.list(uid);
+    const old = (data || []).filter((f) => f.name !== keep).map((f) => `${uid}/${f.name}`);
+    if (old.length) await box.remove(old);
+  },
+  reportPhoto: (name) => take(db.rpc("report_photo", { p_name: name })),
   profileOf: (name) => take(db.rpc("player_profile", { p_name: name })),
   rename: (name) => take(db.rpc("rename_player", { p_name: name })),
   updateAccount: (female, age, country) => take(db.rpc("update_account", { p_female: female, p_age: age, p_country: country })),

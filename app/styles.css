@@ -409,3 +409,8 @@ body.calm *,body.calm *::after{animation:none!important;transition:none!importan
 .sc-list{display:flex;flex-direction:column;gap:6px}.sc-row.me{border-color:var(--lamp)}
 .sc-who{flex:1;min-width:0}.sc-who b,.sc-who small{display:block;overflow-wrap:anywhere}.sc-who small{font-size:12px;color:var(--dim)}
 .sc-score{text-align:center;flex:none}.sc-score b{display:block;font-size:18px;color:var(--lamp)}.sc-score small{font-size:11px;color:var(--dim)}
+/* an uploaded picture */
+.own-photo{display:flex;align-items:center;gap:12px;margin:0 0 10px}.own-photo img{width:72px;height:72px;flex:none;border-radius:50%;object-fit:cover}.own-photo span{font-size:13px;line-height:1.7}
+.upload{display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin-bottom:10px}.upload svg,.report svg{width:16px;height:16px}
+.report{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;color:var(--dim)}
+.avatar{object-fit:cover}
