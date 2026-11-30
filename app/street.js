@@ -26,7 +26,9 @@ export function createStreet(g) {
   /* ---------- the list: two crews for every job ---------- */
   function crewCard(h, times) {
     const b = bots.street[h.id], line = (ic, text, cls = "") => `<span class="vc-line${cls}">${icon(ic)} ${text}</span>`;
-    return `<div class="vc-card"><h5>${crewName(h.id, times)} <i class="vc-x">${times}x</i></h5>
+    const lock = b.locked === "level" ? `بتتفتح في مستوى ${b.min_level}` : b.locked === "day" ? `بتتفتح يوم ${b.from_day} في الجولة` : "";
+    return `<div class="vc-card${lock ? " locked" : ""}"><h5>${crewName(h.id, times)} <i class="vc-x">${times}x</i></h5>
+      ${lock ? line("lock", lock, " need") : ""}
       <span class="dim">الأعضاء: <b class="num">${h.members - 1}/${h.members}</b></span>
       ${line("rotate-cw", times > 1 ? "ينفّذ السرقة 5 مرات ورا بعض" : "ينفّذ السرقة مرة واحدة")}
       ${line("zap", `${ENERGY * times} طاقة لما تقبل`)}
@@ -34,7 +36,7 @@ export function createStreet(g) {
       ${b.strong ? "" : line("triangle-alert", `قوتك ${fmt(board.power)}، لسه قليلة`, " bad")}
       ${line("banknote", `${fmt(b.share)}$ لكل مرة`)}
       ${line("biceps-flexed", "نقطة مهارة لكل مرة")}
-      <button class="mini${inCrew(h.id, times) ? " claim" : ""}" data-crew="${h.id}" data-times="${times}" ${b.strong ? "" : "disabled"}>${inCrew(h.id, times) ? "انت عضو · ادخل" : "انضم"}</button></div>`;
+      <button class="mini${inCrew(h.id, times) ? " claim" : ""}" data-crew="${h.id}" data-times="${times}" ${b.strong && !lock ? "" : "disabled"}>${lock ? "مقفولة" : inCrew(h.id, times) ? "انت عضو · ادخل" : "انضم"}</button></div>`;
   }
 
   /* ---------- one crew: how full it is, who is in, accept then run ---------- */

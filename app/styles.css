@@ -485,4 +485,5 @@ body.calm *,body.calm *::after{animation:none!important;transition:none!importan
 .vc-x{font-style:normal;font-size:11px;padding:1px 7px;border-radius:7px;background:color-mix(in srgb,var(--lamp) 22%,transparent);color:var(--lamp)}
 .vc-card>.dim{font-size:12px}.vc-line{display:flex;gap:6px;align-items:flex-start;font-size:12px;line-height:1.55;color:var(--dim)}.vc-line svg{width:13px;height:13px;flex:none;margin-top:3px}
 .vc-line.bad{color:#ff8a7a}.vc-card button{margin-top:auto}
+.vc-card.locked{opacity:.72;border-style:dashed}.vc-line.need{color:var(--lamp);font-weight:700}
 .vc-bar{height:12px}.mate.waiting{opacity:.55;border-style:dashed}
