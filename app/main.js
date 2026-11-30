@@ -10,6 +10,7 @@ import { createProfile } from "./profile.js";
 import { createSettings } from "./settings.js";
 import { createScammers } from "./ranks.js";
 import { shrinkPhoto } from "./photo.js";
+import { createMod } from "./mod.js";
 
 const api = window.CAPO_API || (await import("./api.js")).api;
 const root = document.getElementById("app");
@@ -26,7 +27,7 @@ const TILES = [
   ["players", "district-port", "50% 60%", "اللاعيبة"], ["badges", "scene-elders", "70% 50%", "إنجازاتي"], ["more", "district-black", "50% 70%", "المزيد"],
 ];
 // screens opened from inside a place keep that place's tile lit
-const INSIDE = { street: "rob", workshop: "under", store: "under", harbor: "under", guide: "more", wallet: "more" };
+const INSIDE = { street: "rob", workshop: "under", store: "under", harbor: "under", guide: "more", wallet: "more", mod: "more" };
 
 let me = null, state = null, round = null, ops = [], menu = [], ranks = [];
 let screen = "home", last = null, busy = false;
@@ -192,6 +193,7 @@ async function boot() {
       [state, allOps, menu, ranks, levels, missions, events, dailyTasks, gear, owned] = await Promise.all([api.state(), api.operations(), api.menu(), api.leaderboard(), api.levels(), api.missions(), api.events(), api.dailyTasks(), api.gear(), api.myGear()]);
       exercises = await api.exercises().catch(() => []);
       career = await api.careerCounts().catch(() => career);
+      await mod.load();
       await places.load();
       await gang.refresh();
       await street.refresh();
@@ -216,6 +218,7 @@ function go(to) {
   fights.leave();
   scrollTo(0, 0);
   if (to === "gang") act(() => gang.refresh()).then(showScreen);
+  else if (to === "mod" || to === "more") act(async () => { await mod.load(); if (to === "mod") await mod.refresh(); }).then(showScreen);
   else if (to === "rob" || to === "street") act(async () => { await street.refresh(); }).then(showScreen);
   else if (to === "cafe" || to === "food" || to === "clinic") act(async () => {}).then(showScreen);
   else if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); await places.loadMedals(); await gang.refresh(); if (to === "rank" && rankTab === "scam") await scammers.refresh(); }).then(showScreen);
@@ -479,6 +482,7 @@ const moreScreen = () => hubScreen("ellipsis", "المزيد", [
   hubCard('data-go="guide"', "scene-mentor", "50% 45%", "إزاي تلعب", "كل اللي محتاجه علشان تبدأ"),
   hubCard('data-link="terms.html"', "scene-city", "45% 45%", "شروط اللعب", "قوانين البلد"),
   hubCard('data-link="privacy.html"', "district-hara", "50% 60%", "الخصوصية", "بنعمل إيه ببياناتك"),
+  ...(mod.role() ? [hubCard('data-go="mod"', "scene-elders", "70% 40%", "الإشراف", "البلاغات والصور")] : []),
 ]);
 
 const street = createStreet({
@@ -917,6 +921,9 @@ let rankTab = "respect";
 const scammers = createScammers({
   api, me: () => me, classes: CLASSES, levelName: (n) => levelName(n), open: (name) => profile.open(name),
 });
+const mod = createMod({
+  api, render: () => render(), page: (...a) => page(...a), act: (fn) => act(fn), ask: (...a) => ask(...a),
+});
 const profile = createProfile({
   api, render: () => render(), settings, act: (fn) => act(fn), ask: (...a) => ask(...a),
   go: (to) => { screen = to; last = null; scrollTo(0, 0); render(); showScreen(); },
@@ -929,9 +936,9 @@ function render() {
   else if (!me.country) root.innerHTML = completeScreen();
   else {
     const asleep = left(state.asleep_until);
-    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, clinic: fights.clinicScreen, under: underScreen, more: moreScreen, path: pathScreen, street: street.screen, workshop: workshopScreen, gym: gymScreen, ...places.screens, profile: () => profile.screen(), hara: () => careerTabs() + places.screens.hara(), badges: () => careerTabs() + places.screens.badges(), rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
+    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, clinic: fights.clinicScreen, under: underScreen, more: moreScreen, path: pathScreen, street: street.screen, workshop: workshopScreen, gym: gymScreen, ...places.screens, profile: () => profile.screen(), mod: () => mod.screen(), hara: () => careerTabs() + places.screens.hara(), badges: () => careerTabs() + places.screens.badges(), rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
     let body;
-    if (roundOver() && !["home", "rank", "players", "guide", "badges", "more", "wallet", "path", "profile"].includes(screen)) body = places.roundEndScreen();
+    if (roundOver() && !["home", "rank", "players", "guide", "badges", "more", "wallet", "path", "profile", "mod"].includes(screen)) body = places.roundEndScreen();
     else if (left(state.jail_until) && ["rob", "cafe", "food", "clinic", "gym", "street"].includes(screen)) body = jailScreen();
     else if (left(state.hospital_until) && ["rob", "cafe", "food", "gym", "street"].includes(screen)) body = fights.hospitalScreen();
     else body = views[screen]();
@@ -966,6 +973,7 @@ function wire() {
   fights.wire(root);
   street.wire(root);
   profile.wire(root);
+  if (screen === "mod") mod.wire(root, (name) => profile.open(name === me.name ? null : name));
   if (screen === "rank") scammers.wire(root);
   on("[data-rank-tab]", (d) => { rankTab = d.rankTab; render(); if (rankTab === "scam") scammers.refresh().then(render); });
   on("[data-gear-tab]", (d) => { gearTab = d.gearTab; render(); });

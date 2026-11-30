@@ -87,6 +87,15 @@ export const api = {
     const old = (data || []).filter((f) => f.name !== keep).map((f) => `${uid}/${f.name}`);
     if (old.length) await box.remove(old);
   },
+  myRole: () => take(db.rpc("my_role")),
+  modBoard: () => take(db.rpc("mod_board")),
+  modReview: (photo, action) => take(db.rpc("mod_review", { p_photo: photo, p_action: action })),
+  modUnban: (name) => take(db.rpc("mod_unban", { p_name: name })),
+  modSet: (name, on) => take(db.rpc("mod_set", { p_name: name, p_on: on })),
+  async deletePhoto(photo) {
+    const { data, error } = await db.storage.from("avatars").remove([photo.slice(2)]);
+    if (error || !data?.length) throw new Error("not removed");
+  },
   reportPhoto: (name) => take(db.rpc("report_photo", { p_name: name })),
   profileOf: (name) => take(db.rpc("player_profile", { p_name: name })),
   rename: (name) => take(db.rpc("rename_player", { p_name: name })),
