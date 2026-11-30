@@ -1,0 +1,140 @@
+// The gang: find or create one, members and roles, and the vault with its record.
+// Like main.js, the screen only shows what the server says; every change is a server call.
+import { esc, fmt, icon, toast, sfx, face, flag, nameTag } from "./ui.js";
+
+const EMBLEMS = ["crown", "flame", "shield", "swords", "skull", "anchor", "star", "zap"];
+const COLORS = { brass: "#D4A24C", blood: "#D0604B", green: "#6FBF94", blue: "#5B8DB8", purple: "#B08ED8", sand: "#C8A97E" };
+const COLOR_NAMES = { brass: "دهبي", blood: "أحمر", green: "أخضر", blue: "أزرق", purple: "بنفسجي", sand: "رملي" };
+const ROLES = { boss: "الريس", right: "الدراع اليمين", member: "عضو" };
+const LOG = {
+  create: () => "عمل الشلّة", join: () => "دخل الشلّة", leave: () => "خرج من الشلّة", kick: () => "اتطرد",
+  boss: () => "بقى الريس", right: () => "بقى الدراع اليمين", member: () => "رجع عضو",
+  donate: (n) => `اتبرّع بـ ${fmt(n)}$`, withdraw: (n) => `سحب ${fmt(n)}$`,
+};
+const NEED_LEVEL = 5, COST = 10000; // same as the server's create_gang()
+
+// g: what main.js lends us (api, me, state(), setState, act, ask, page, count, render)
+export function createGang(g) {
+  let mine = null, list = [], tab = "members";
+  const typed = { name: "", icon: "crown", color: "brass", invite: "", donate: "", withdraw: "" };
+  const S = () => g.state();
+  const money = (n) => `<b class="num">${fmt(n)}$</b>`;
+  const emblem = (x) => `<span class="emblem" style="--c:${COLORS[x.color] || COLORS.brass}">${icon(EMBLEMS.includes(x.icon) ? x.icon : "crown")}</span>`;
+  const people = (n) => g.count(n, "عضو", "أعضاء");
+
+  async function refresh() {
+    [mine, list] = await Promise.all([g.api.myGang().catch(() => mine), g.api.gangs().catch(() => list)]);
+  }
+
+  // something waiting for this player, for the home page
+  function notice() {
+    if (!mine) return "";
+    const invites = mine.gang ? 0 : list.filter((x) => x.invited).length, asks = mine.gang ? (mine.asks || []).length : 0;
+    if (!invites && !asks) return "";
+    return `<button class="day-news catch" data-go="gang"><small>${icon("users")} الشلّة</small><b>${invites ? "جالك دعوة لشلّة" : "في ناس طالبة تدخل شلّتك"}</b></button>`;
+  }
+
+  /* ---------- without a gang ---------- */
+  function gangRow(x, action) {
+    return `<div class="gang-row">${emblem(x)}<div><b>${esc(x.name)}</b><small>الريس ${esc(x.boss || "")} · ${x.members}/${x.cap} · ${fmt(x.respect)} احترام</small></div><div class="gang-act">${action}</div></div>`;
+  }
+  function outsideScreen() {
+    const wait = mine.wait_until && new Date(mine.wait_until) > Date.now();
+    const invites = list.filter((x) => x.invited);
+    const rows = list.map((x, i) => gangRow(x, `<span class="num gang-rank">${i + 1}</span>${x.asked
+      ? `<button class="mini" data-gang-drop="${x.id}">الغي الطلب</button>`
+      : `<button class="mini" data-gang-ask="${x.id}" ${wait || x.members >= x.cap ? "disabled" : ""}>${x.members >= x.cap ? "مليانة" : "اطلب تدخل"}</button>`}`)).join("");
+    const why = wait ? "استنى يوم بعد ما خرجت من شلّتك" : S().level < NEED_LEVEL ? `بتتفتح في مستوى ${NEED_LEVEL}` : S().cash < COST ? `محتاج ${fmt(COST)}$ في إيدك` : "";
+    return g.page("scene-gang", "users", "ايد واحدة متسقفش", "الشلّة", "انت لسه من غير شلّة",
+      `${wait ? `<div class="hint">${icon("clock")} لسه خارج من شلّة. تقدر تدخل أو تعمل واحدة بعد <b class="num">${Math.ceil((new Date(mine.wait_until) - Date.now()) / 36e5)}</b> ساعة.</div>` : ""}
+       ${invites.length ? `<div class="d-panel"><h4>دعوات ليك</h4>${invites.map((x) => gangRow(x, `<button class="mini claim" data-gang-yes="${x.id}" ${wait ? "disabled" : ""}>ادخل</button><button class="mini" data-gang-drop="${x.id}">لأ</button>`)).join("")}</div>` : ""}
+       <div class="d-panel"><h4>شلل البلد <small>الترتيب بمجموع احترام الأعضاء</small></h4>${rows || '<p class="dim">لسه مفيش شلل. اعمل أول واحدة.</p>'}</div>
+       <div class="d-panel"><h4>اعمل شلّتك <small>${fmt(COST)}$ · من مستوى ${NEED_LEVEL}</small></h4>
+         <label class="field">اسم الشلّة<input data-gang-field="name" maxlength="20" value="${esc(typed.name)}" placeholder="من 3 لـ 20 حرف"></label>
+         <div class="pick-grid">${EMBLEMS.map((e) => `<button data-gang-icon="${e}" class="${typed.icon === e ? "on" : ""}" aria-pressed="${typed.icon === e}" aria-label="الشعار ${e}">${emblem({ icon: e, color: typed.color })}</button>`).join("")}</div>
+         <div class="pick-grid">${Object.entries(COLORS).map(([k, v]) => `<button data-gang-color="${k}" class="${typed.color === k ? "on" : ""}" aria-pressed="${typed.color === k}" aria-label="اللون ${COLOR_NAMES[k]}"><i class="swatch" style="--c:${v}"></i></button>`).join("")}</div>
+         <button class="big" data-gang-create ${why ? "disabled" : ""}>${why || "اعمل الشلّة"}</button></div>`);
+  }
+
+  /* ---------- inside a gang ---------- */
+  function membersTab() {
+    const boss = mine.role === "boss", lead = boss || mine.role === "right";
+    const row = (m) => {
+      const me = m.name === g.me().name;
+      const tools = boss && !me ? `<button class="mini" data-gang-right="${esc(m.name)}" data-on="${m.role === "right" ? "" : "1"}">${m.role === "right" ? "رجّعه عضو" : "دراع يمين"}</button><button class="mini danger" data-gang-kick="${esc(m.name)}">طرد</button>` : "";
+      return `<div class="gang-row${me ? " me" : ""}"><span class="p-face"><img class="avatar small" src="${face(m.class, m.female, m.avatar)}" alt=""><i class="dot${m.online ? " on" : ""}"></i></span>
+        <div><b>${flag(m.country)} ${nameTag(m.name, m.name_effect)}</b><small>${ROLES[m.role]} · مستوى ${m.level} · ${fmt(m.respect)} احترام</small></div><div class="gang-act">${tools}</div></div>`;
+    };
+    const asks = (mine.asks || []).map((a) => `<div class="gang-row"><div><b>${esc(a.name)}</b><small>مستوى ${a.level} · ${fmt(a.respect)} احترام</small></div>
+      <div class="gang-act"><button class="mini claim" data-gang-answer="${esc(a.name)}" data-yes="1">اقبل</button><button class="mini" data-gang-answer="${esc(a.name)}" data-yes="">ارفض</button></div></div>`).join("");
+    return `${asks ? `<div class="d-panel"><h4>طلبات انضمام</h4>${asks}</div>` : ""}
+      ${lead ? `<div class="d-panel"><h4>ادعي لاعب</h4><div class="row"><input class="text-in" data-gang-field="invite" maxlength="16" value="${esc(typed.invite)}" placeholder="اسم اللاعب" aria-label="اسم اللاعب"><button class="mini" data-gang-invite>ادعي</button></div></div>` : ""}
+      <div class="d-panel"><h4>الأعضاء <small class="num">${mine.members.length}/${mine.gang.cap}</small></h4>${mine.members.map(row).join("")}
+        <p class="dim">أقصى عدد 15، وكل 10 كاريزما عند الريس مكان زيادة لحد 25.</p></div>
+      <div class="gang-exit"><button class="mini danger" data-gang-leave>سيب الشلّة</button>${boss ? '<button class="mini danger" data-gang-close>حل الشلّة</button>' : ""}</div>`;
+  }
+  function vaultTab() {
+    const field = (key, label, max) => `<label class="field">${label}<input type="number" inputmode="numeric" min="1" max="${max}" value="${esc(typed[key])}" data-gang-field="${key}" placeholder="المبلغ"></label>`;
+    const when = (at) => new Date(at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Cairo" });
+    return `<div class="d-panel center-box"><small class="dim">في الخزنة</small><b class="num vault">${fmt(mine.gang.vault)}$</b></div>
+      <div class="d-panel"><h4>تبرّع <small>من الفلوس اللي في إيدك</small></h4>${field("donate", "المبلغ", S().cash)}<button class="big" data-gang-donate>اتبرّع</button></div>
+      ${mine.role === "boss" ? `<div class="d-panel"><h4>سحب <small>للريس بس، وكل الأعضاء بيشوفوه</small></h4>${field("withdraw", "المبلغ", mine.gang.vault)}<button class="big alt" data-gang-withdraw ${mine.gang.vault ? "" : "disabled"}>اسحب</button></div>` : ""}
+      <div class="d-panel"><h4>سجل الشلّة <small>آخر 30 حركة · بتوقيت القاهرة</small></h4>${mine.log.map((l) => `<div class="log-row"><span><b>${esc(l.name || "لاعب اتمسح")}</b> ${(LOG[l.action] || (() => l.action))(l.amount)}</span><small class="num">${when(l.at)}</small></div>`).join("")}
+        <p class="dim">الخزنة بتتصفر مع كل جولة جديدة. الاسم والشعار بيفضلوا.</p></div>`;
+  }
+  function insideScreen() {
+    const rank = list.findIndex((x) => x.id === mine.gang.id) + 1;
+    const total = mine.members.reduce((a, m) => a + m.respect, 0);
+    return g.page("scene-gang", mine.gang.icon, `انت ${ROLES[mine.role]}`, esc(mine.gang.name),
+      `${people(mine.members.length)} · ${fmt(total)} احترام${rank ? ` · الترتيب <b class="num">${rank}</b>` : ""}`,
+      `<div class="g-tabs"><button data-gang-tab="members" class="${tab === "members" ? "on" : ""}">الأعضاء${(mine.asks || []).length ? ` (${mine.asks.length} طلب)` : ""}</button><button data-gang-tab="vault" class="${tab === "vault" ? "on" : ""}">الخزنة · <span class="num">${fmt(mine.gang.vault)}$</span></button><button data-gang-tab="ranks" class="${tab === "ranks" ? "on" : ""}">ترتيب الشلل</button></div>
+       ${tab === "vault" ? vaultTab() : tab === "ranks" ? `<div class="d-panel">${list.map((x, i) => gangRow(x, `<span class="num gang-rank">${i + 1}</span>`)).join("")}</div>` : membersTab()}`);
+  }
+
+  const screen = () => (!mine ? g.page("scene-gang", "users", "الشلّة", "الشلّة", "", '<p class="dim">مقدرناش نوصل للشلّة. جرّب تاني بعد شوية.</p><button class="mini" data-go="gang">حدّث</button>') : mine.gang ? insideScreen() : outsideScreen());
+
+  /* ---------- clicks ---------- */
+  const run = (fn, done) => g.act(async () => { await fn(); if (done) toast(done); await refresh(); });
+  const confirm = async (title, text, yes, fn, done) => { if (await g.ask(title, `<p>${text}</p>`, yes, "لأ")) run(fn, done); };
+
+  function wire(root) {
+    const on = (sel, fn) => root.querySelectorAll(sel).forEach((el) => (el.onclick = () => fn(el.dataset)));
+    root.querySelectorAll("[data-gang-field]").forEach((el) => (el.oninput = () => (typed[el.dataset.gangField] = el.value)));
+    on("[data-gang-tab]", (d) => { tab = d.gangTab; g.render(); });
+    on("[data-gang-icon]", (d) => { typed.icon = d.gangIcon; g.render(); });
+    on("[data-gang-color]", (d) => { typed.color = d.gangColor; g.render(); });
+    on("[data-gang-ask]", (d) => run(() => g.api.askGang(Number(d.gangAsk)), "طلبك وصل للريس"));
+    on("[data-gang-drop]", (d) => run(() => g.api.dropRequest(Number(d.gangDrop))));
+    on("[data-gang-yes]", (d) => run(async () => { await g.api.acceptInvite(Number(d.gangYes)); tab = "members"; sfx("join"); }, "نورت الشلّة"));
+    on("[data-gang-create]", () => {
+      const name = typed.name.trim();
+      if (name.length < 3) return toast("اكتب اسم الشلّة (3 حروف على الأقل).", false);
+      confirm(`تعمل شلّة "${esc(name)}"؟`, `هتدفع ${money(COST)} من اللي في إيدك، وهتبقى الريس.`, "اعملها",
+        async () => { g.setState(await g.api.createGang(name, typed.icon, typed.color)); typed.name = ""; tab = "members"; sfx("intro"); }, "شلّتك اتعملت");
+    });
+    on("[data-gang-invite]", () => {
+      const name = typed.invite.trim();
+      if (!name) return toast("اكتب اسم اللاعب.", false);
+      run(async () => { await g.api.inviteToGang(name); typed.invite = ""; }, "الدعوة اتبعتت");
+    });
+    on("[data-gang-answer]", (d) => run(() => g.api.answerAsk(d.gangAnswer, !!d.yes), d.yes ? "دخل الشلّة" : "رفضت الطلب"));
+    on("[data-gang-right]", (d) => run(() => g.api.setRightHand(d.gangRight, !!d.on)));
+    on("[data-gang-kick]", (d) => confirm(`تطرد ${esc(d.gangKick)}؟`, "مش هيقدر يدخل شلّة تانية لمدة يوم.", "اطرد", () => g.api.kickMember(d.gangKick), "اتطرد"));
+    on("[data-gang-leave]", () => {
+      const boss = mine.role === "boss", alone = mine.members.length === 1;
+      confirm("تسيب الشلّة؟", `مش هتقدر تدخل أو تعمل شلّة لمدة يوم.${alone ? " وانت آخر واحد، فالشلّة هتتقفل." : boss ? " والرياسة هتروح للدراع اليمين، ولو مفيش فلأقدم عضو." : " واللي اتبرّعت بيه بيفضل في الخزنة."}`, "سيبها", () => g.api.leaveGang(), "خرجت من الشلّة");
+    });
+    on("[data-gang-close]", () => confirm("تحل الشلّة؟", "الشلّة هتتمسح وكل الأعضاء هيخرجوا، ومفيش رجوع.", "حلّها", () => g.api.closeGang(), "الشلّة اتحلت"));
+    const move = (sign) => {
+      const key = sign > 0 ? "donate" : "withdraw", n = Math.floor(Number(typed[key]));
+      if (!(n > 0)) return toast("اكتب المبلغ.", false);
+      const go = async () => { g.setState(await g.api.gangMoney(sign * n)); typed[key] = ""; sfx("cash"); };
+      if (sign > 0) confirm("تبرّع للخزنة؟", `${money(n)} هتخرج من إيدك، ومترجعلكش.`, "اتبرّع", go, "تبرّعك وصل");
+      else confirm("تسحب من الخزنة؟", `${money(n)} هتيجي في إيدك، وكل الأعضاء هيشوفوها في السجل.`, "اسحب", go, "سحبت من الخزنة");
+    };
+    on("[data-gang-donate]", () => move(1));
+    on("[data-gang-withdraw]", () => move(-1));
+  }
+
+  return { refresh, notice, screen, wire };
+}

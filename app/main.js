@@ -3,6 +3,7 @@
 import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag, EFFECTS, nameTag, FACES } from "./ui.js";
 
 import { createPlaces } from "./places.js";
+import { createGang } from "./gang.js";
 
 const api = window.CAPO_API || (await import("./api.js")).api;
 const root = document.getElementById("app");
@@ -15,7 +16,7 @@ const TILES = [
   ["food", "scene-elders", "20% 60%", "المطعم"], ["rank", "district-towers", "50% 45%", "الترتيب"], ["players", "district-port", "50% 60%", "اللاعيبة"],
   ["gym", "scene-gym", "50% 40%", "التدريب"], ["", "scene-clinic", "50% 45%", "العيادة"], ["", "scene-arena", "50% 55%", "الحلبة"],
   ["workshop", "scene-workshop", "65% 60%", "الورشة"], ["projects", "scene-projects", "50% 60%", "المشاريع"], ["bank", "scene-bank", "55% 70%", "البنك"],
-  ["store", "district-black", "50% 55%", "المخزن"], ["hara", "scene-mentor", "50% 45%", "مهمات الحارة"], ["badges", "scene-elders", "70% 50%", "إنجازاتي"], ["", "scene-city", "45% 45%", "المدينة"], ["", "scene-gang", "50% 55%", "الشلّة"],
+  ["store", "district-black", "50% 55%", "المخزن"], ["hara", "scene-mentor", "50% 45%", "مهمات الحارة"], ["badges", "scene-elders", "70% 50%", "إنجازاتي"], ["", "scene-city", "45% 45%", "المدينة"], ["gang", "scene-gang", "50% 55%", "الشلّة"],
 ];
 
 let me = null, state = null, round = null, ops = [], menu = [], ranks = [];
@@ -161,6 +162,7 @@ async function act(fn) {
   // anything can move the mentor's task forward, so ask again after every action
   if (me && !me.isNew && state) [progress, daily] = await Promise.all([api.myMissions().catch(() => progress), api.myDaily().catch(() => daily)]);
   if (me && !me.isNew && state) await places.refresh();
+  if (me && !me.isNew && state && screen === "gang") await gang.refresh();
   busy = false;
   render();
 }
@@ -175,6 +177,7 @@ async function boot() {
       [state, allOps, menu, ranks, levels, missions, events, dailyTasks, gear, owned] = await Promise.all([api.state(), api.operations(), api.menu(), api.leaderboard(), api.levels(), api.missions(), api.events(), api.dailyTasks(), api.gear(), api.myGear()]);
       exercises = await api.exercises().catch(() => []);
       await places.load();
+      await gang.refresh();
       heroes = await api.heroes().catch(() => []);
       [progress, daily] = await Promise.all([api.myMissions(), api.myDaily()]);
       round = (await api.rounds())[0];
@@ -192,7 +195,8 @@ function go(to) {
   screen = to;
   last = null;
   scrollTo(0, 0);
-  if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); await places.loadMedals(); }).then(showScreen);
+  if (to === "gang") act(() => gang.refresh()).then(showScreen);
+  else if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); await places.loadMedals(); await gang.refresh(); }).then(showScreen);
   else { render(); showScreen(); }
 }
 // on a phone the numbers fill the first screenful, so jump to the place that was opened
@@ -317,7 +321,7 @@ const EXPLAIN = [
     ["power", "biceps-flexed", "قوة سرقتك", () => `دراعك + عقلك + سلاحك = <b class="num">${robPower()}</b>. كل سرقة ليها قوة مطلوبة، وفرصتك = قوتك ÷ المطلوب (من 5% لـ 100%). علشان كده الرقم الأخضر جنب السرقة بيكبر كل ما تقوى.`],
     ["arm", "dumbbell", "الدراع", () => "العضلات والجرأة. نص قوة سرقتك، وبيزيد نقطة مع بعض السرقات الناجحة. وبعدين هيبقى أهم حاجة في الخناقة، وهيتمرّن في الجيم."],
     ["brain", "brain", "العقل", () => "التخطيط والهدوء. النص التاني من قوة سرقتك، وبيزيد نقطة مع بعض السرقات الناجحة. وهيتمرّن عند المعلّم لما التدريب يفتح."],
-    ["charisma", "sparkles", "الكاريزما", () => "كلمتك ومعارفك. لسه مش بتفرق في السرقة لوحدك. هتفرق لما الشلّة وسرقات الشلّة والقهوة تفتح: اللي كلمته مسموعة بيجمع ناس أكتر."],
+    ["charisma", "sparkles", "الكاريزما", () => "كلمتك ومعارفك. لسه مش بتفرق في السرقة لوحدك. ولو انت ريس شلّة، كل 10 كاريزما بيزوّدوا مكان في الشلّة (لحد 25)."],
   ]],
   ["أرقام تانية", [
     ["energy", "zap", "الطاقة", () => `كل سرقة بتاخد طاقة. الوقت بيرجّع 5 كل 3 دقايق، والقهوة والمطعم بيملوا، بس كلهم لحد <b class="num">${state.max_energy}</b> بس. "شحن كامل" في صفحة السرقة بيوصلك لـ <b class="num">${fmt(tank())}</b> بفلوس اللعبة والكوبونات. الخط اللي على الشريط هو حد الـ ${state.max_energy}.`],
@@ -394,6 +398,11 @@ const places = createPlaces({
   page: (...a) => page(...a), count: (...a) => count(...a), day: () => roundDay(), render: () => render(),
 });
 
+const gang = createGang({
+  api, me: () => me, state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
+  page: (...a) => page(...a), count: (...a) => count(...a), render: () => render(),
+});
+
 /* ---------- screens ---------- */
 // the top of the newspaper: today's event and today's catch, with the time left in this game day
 function dayNews() {
@@ -424,12 +433,13 @@ function homeScreen() {
     </article>
     <aside class="side">
       ${welcomeCard()}
+      ${gang.notice()}
       ${mentorCard()}
       ${dailyPanel()}
       <button class="go-rob" data-go="rob" ${best ? `data-quick="${best.id}"` : ""}><span>روح اسرق</span><small>${best ? `${esc(best.name)} · فرصتك ${chanceOf(best)}% · طاقتك ${state.energy}` : "شوف العمليات اللي تناسب طاقتك"}</small></button>
       <div class="d-panel"><h4>أول 3 <small>بالاحترام</small></h4>${ranks.slice(0, 3).map(rankRow).join("") || '<p class="dim">لسه مفيش لاعيبة.</p>'}</div>
       ${levelPanel()}
-      <div class="d-panel"><h4>لسه جاي</h4><p class="dim">العيادة، والحلبة، والمدينة، والشلّة. المربعات المقفولة فوق هتفتح مرحلة ورا مرحلة.</p></div>
+      <div class="d-panel"><h4>لسه جاي</h4><p class="dim">العيادة، والحلبة، والمدينة، وسرقات الشلّة. المربعات المقفولة فوق هتفتح مرحلة ورا مرحلة.</p></div>
     </aside></div>`;
 }
 
@@ -634,6 +644,9 @@ const GUIDE = [
   ["list-checks", "المعلّم ومهام اليوم", () => `<p><b>المعلّم سيد</b> بيديك حكاية على أجزاء في أول 3 مستويات: كل جزء هدف وجايزة، و"روح نفّذ" بيوديك للمكان.</p>
       <p><b>مهام اليوم</b> 3 مهام بتتغير كل يوم لعبة. جوايزها بتتضاعف: ×1 في أول تلت الجولة، و×2 في التاني، و×3 في الأخير.</p>`],
   ["users", "الشخصيات الأربعة", () => `<ul>${perks.map((p) => `<li><b>${p.class}</b> (${p.difficulty})${p.class === me.class ? " ← انت" : ""}: ${p.note}</li>`).join("")}</ul><p>والتاجر والمخلّص بيتمرّنوا كاريزما أسرع. الشخصية ثابتة طول الجولة.</p>`],
+  ["users", "الشلّة", () => `<p>تقدر تطلب تدخل شلّة من أي مستوى، أو تعمل شلّتك من <b>مستوى 5</b> بـ <b>10,000$</b>. أقصى عدد 15، وكل 10 كاريزما عند الريس بيزوّدوا مكان لحد 25.</p>
+      <p><b>الريس</b> يقبل ويدعي ويطرد ويسحب من الخزنة ويحل الشلّة. <b>الدراع اليمين</b> (واحد بس) يقبل ويدعي. وأي عضو يتبرّع للخزنة، وكل حركة بتتسجل والأعضاء كلهم شايفينها.</p>
+      <p>لو خرجت أو اتطردت بتستنى يوم قبل ما تدخل شلّة تانية. ترتيب الشلل بمجموع احترام أعضائها. وبين الجولات الاسم والشعار بيفضلوا، والخزنة بتتصفر.</p>`],
   ["award", "الإنجازات والميداليات", () => `<p><b>الإنجازات</b> بتاخدها وانت بتلعب. و<b>الميداليات</b> بتتوزع لما الجولة تخلص: أول 3 بالاحترام، وأحسن واحد في كل شخصية وكل بلد، وملك السرقات، وأكبر خزنة. الاتنين شكل بس، مبيزوّدوش قوة. وشارة ⭐ من أبطال النهارده.</p>`],
   ["map", "مهمات الحارة", () => `<p>كل مستوى من 1 لـ 10 بيفتح 3 مهمات بجوايز، وفيه تحديات كبيرة على مدار الجولة. اللي عملته قبل كده محسوب.</p>`],
   ["store", "المشاريع", () => `<p>اشتري مشروع يجيبلك فلوس كل يوم لعبة، ولمّ الإيراد قبل ما يعدي 4 أيام. كل وحدة جديدة أغلى، والفلوس اللي بتحطها بتزوّد احترامك.</p>`],
@@ -669,7 +682,7 @@ const TRAIN_CAP = 60;
 const GYMS = {
   arm: ["جيم الكابتن", "dumbbell", "الدراع", "نص قوة سرقتك، وبعدين قوة ضربتك في الخناقة"],
   brain: ["عم حسن المعلّم", "brain", "العقل", "النص التاني من قوة سرقتك، والفرصة بتعلى"],
-  charisma: ["قعدة الكبار", "sparkles", "الكاريزما", "كلمتك في الشلّة والقهوة لما يفتحوا"],
+  charisma: ["قعدة الكبار", "sparkles", "الكاريزما", "لو انت ريس، بتزوّد أماكن في شلّتك"],
 };
 const CLASS_SKILL = { "الحرامي": "brain", "البلطجي": "arm", "التاجر": "charisma", "المخلّص": "charisma" };
 const trainedToday = () => (state.train_day === roundDay() ? state.train_points : 0);
@@ -760,7 +773,7 @@ function playersScreen() {
     ${effectPicker()}
     <div class="p-grid">${list.map((r) => `<div class="p-card${r.name === me.name ? " me" : ""}">
       <span class="p-face"><img class="avatar" src="${face(r.class, r.female, r.avatar)}" alt=""><i class="dot${r.online ? " on" : ""}" title="${r.online ? "متصل" : "مش متصل"}"></i></span>
-      <span class="p-info"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} - ${r.level}${r.badges ? ` · <span class="badge-n" title="شارات أبطال النهارده">⭐ ${r.badges}</span>` : ""}${r.achievements ? ` · <span class="badge-n" title="إنجازات">🎖 ${r.achievements}</span>` : ""}${r.medals ? ` · <span class="badge-n" title="ميداليات الجولات">🏅 ${r.medals}</span>` : ""}</small><small>الاحترام: <span class="num">${fmt(r.respect)}</span></small></span></div>`).join("")}</div>
+      <span class="p-info"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} - ${r.level}${r.gang ? ` · ${esc(r.gang)}` : ""}${r.badges ? ` · <span class="badge-n" title="شارات أبطال النهارده">⭐ ${r.badges}</span>` : ""}${r.achievements ? ` · <span class="badge-n" title="إنجازات">🎖 ${r.achievements}</span>` : ""}${r.medals ? ` · <span class="badge-n" title="ميداليات الجولات">🏅 ${r.medals}</span>` : ""}</small><small>الاحترام: <span class="num">${fmt(r.respect)}</span></small></span></div>`).join("")}</div>
     <button class="mini" data-go="players">حدّث</button></section>`;
 }
 
@@ -771,7 +784,7 @@ function render() {
   else if (!me.country) root.innerHTML = completeScreen();
   else {
     const asleep = left(state.asleep_until);
-    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, workshop: workshopScreen, gym: gymScreen, ...places.screens, rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
+    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, workshop: workshopScreen, gym: gymScreen, ...places.screens, rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
     let body;
     if (roundOver() && !["home", "rank", "players", "guide", "badges"].includes(screen)) body = places.roundEndScreen();
     else if (left(state.jail_until) && ["rob", "cafe", "food"].includes(screen)) body = jailScreen();
@@ -800,6 +813,7 @@ function wire() {
   on("[data-claim]", (d) => claim(Number(d.claim)));
   on("[data-daily]", (d) => claimDaily(Number(d.daily)));
   places.wire(root);
+  gang.wire(root);
   on("[data-gear-tab]", (d) => { gearTab = d.gearTab; render(); });
   on("[data-gym-tab]", (d) => { gymTab = d.gymTab; render(); });
   on("[data-train]", (d) => train(Number(d.train), Number(d.times || 1)));

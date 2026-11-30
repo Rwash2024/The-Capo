@@ -310,3 +310,15 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 .face-choice{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:12px;border:1px solid var(--rule);background:var(--night-2);color:var(--ink)}
 .face-choice img{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#000}.face-choice small{font-size:11.5px;color:var(--dim)}
 .face-choice.on{border-color:var(--lamp)}.face-choice.on small{color:var(--lamp)}
+/* the gang */
+.gang-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--rule)}.gang-row:first-of-type{border-top:0}
+.gang-row>div:not(.gang-act){flex:1;min-width:130px}.gang-row b{display:block}.gang-row small{display:block;color:var(--dim);font-size:12px}.gang-row.me b{color:var(--lamp)}
+.gang-act{display:flex;align-items:center;gap:6px;margin-inline-start:auto}.gang-rank{color:var(--lamp);font-size:16px;min-width:20px;text-align:center}
+.emblem{width:40px;height:40px;flex:none;border-radius:12px;display:grid;place-items:center;color:var(--c);border:2px solid var(--c);background:color-mix(in srgb,var(--c) 16%,var(--night))}.emblem svg{width:20px;height:20px}
+.pick-grid{display:flex;flex-wrap:wrap;gap:6px}.pick-grid button{width:48px;height:48px;display:grid;place-items:center;padding:0;border-radius:12px;border:1px solid var(--rule);background:var(--night)}.pick-grid button.on{border-color:var(--lamp);box-shadow:0 0 0 2px var(--lamp)}
+.swatch{width:24px;height:24px;border-radius:50%;background:var(--c)}
+.d-panel .field input,.text-in{min-height:42px;width:100%;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--rule);background:var(--night);color:var(--ink)}
+.mini.danger{border-color:var(--blood);color:var(--blood)}.mini.claim{border-color:var(--green);color:var(--green)}
+.gang-exit{display:flex;gap:8px;justify-content:center}
+.vault{font-size:30px;color:var(--green)}
+.log-row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:5px 0;border-top:1px solid var(--rule)}.log-row small{color:var(--dim);flex:none}
