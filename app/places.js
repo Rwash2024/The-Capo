@@ -92,7 +92,7 @@ export function createPlaces(g) {
 
   /* ---------- warehouse ---------- */
   function storeScreen() {
-    const room = market[0]?.room ?? 0, size = 100 + 50 * (S().level - 1) + 100 * stage(0), ship = market.find((m) => m.ship);
+    const free = market[0]?.room ?? 0, room = Math.max(0, free), size = 100 + 50 * (S().level - 1) + 100 * stage(0), held = market.reduce((n, x) => n + x.qty, 0), ship = market.find((m) => m.ship);
     const card = (m) => {
       const good = goods.find((x) => x.id === m.good_id);
       if (!good) return "";
@@ -106,8 +106,9 @@ export function createPlaces(g) {
           <button class="mini buy" data-buy-good="${m.good_id}" ${max ? "" : "disabled"}>اشتري</button>
           <button class="mini claim" data-sell-good="${m.good_id}" ${m.can_sell ? "" : "disabled"}>بيع الكل</button></div></div>`;
     };
-    return g.page("district-black", "package", "تحت الأرض في السوق السودا", "المخزن", `فاضي <b class="num">${fmt(room)}</b> من <b class="num">${fmt(size)}</b> مكان`,
-      `${ship ? `<div class="hint">${icon("ship")} <b>مركب في الميناء</b> بيشتري ${esc(goods.find((x) => x.id === ship.good_id)?.name || "")} بسعر عالي، النهارده بس.</div>` : ""}
+    return g.page("district-black", "package", "تحت الأرض في السوق السودا", "المخزن", room ? `فاضي <b class="num">${fmt(room)}</b> من <b class="num">${fmt(size)}</b> مكان` : `المخزن مليان: معاك <b class="num">${fmt(held)}</b> والمساحة <b class="num">${fmt(size)}</b>`,
+      `${room ? "" : `<div class="hint">${icon("package")} <b>مفيش مكان تشتري.</b> بيع حاجة، أو وسّع المخزن.${held > size ? " البضاعة الزيادة بتفضل معاك ومبتضيعش." : ""}</div>`}
+       ${ship ? `<div class="hint">${icon("ship")} <b>مركب في الميناء</b> بيشتري ${esc(goods.find((x) => x.id === ship.good_id)?.name || "")} بسعر عالي، النهارده بس.</div>` : ""}
        <p class="dim">اشتري لما السعر يبقى رخيص وبيع لما يغلى. السعر بيتغير كل يوم لعبة، ومينفعش تبيع في نفس اليوم اللي اشتريت فيه. سيب خانة الكمية فاضية علشان تشتري أقصى حاجة. والمخزن بيكبر مع كل مستوى، وكمان بالتوسيع (+100 مكان).</p>
        <div class="d-panel"><h4>توسيع المخزن</h4>${upgradeBox(0, STORE_COSTS[stage(0)] || 0)}</div>
        <div class="gear-list">${market.map(card).join("")}</div>`);
