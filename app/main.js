@@ -5,6 +5,7 @@ import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggle
 import { createPlaces } from "./places.js";
 import { createGang } from "./gang.js";
 import { createStreet } from "./street.js";
+import { createWorks } from "./works.js";
 import { createFights } from "./fights.js";
 import { createProfile } from "./profile.js";
 import { createSettings } from "./settings.js";
@@ -27,7 +28,7 @@ const TILES = [
   ["players", "district-port", "50% 60%", "اللاعيبة"], ["badges", "scene-elders", "70% 50%", "إنجازاتي"], ["more", "district-black", "50% 70%", "المزيد"],
 ];
 // screens opened from inside a place keep that place's tile lit
-const INSIDE = { street: "rob", workshop: "under", store: "under", harbor: "under", guide: "more", wallet: "more", mod: "more" };
+const INSIDE = { street: "rob", workshop: "under", store: "under", harbor: "under", workshops: "under", guide: "more", wallet: "more", mod: "more" };
 
 let me = null, state = null, round = null, ops = [], menu = [], ranks = [];
 let screen = "home", last = null, busy = false;
@@ -188,6 +189,7 @@ async function act(fn) {
   if (me && !me.isNew && state) await places.refresh();
   if (me && !me.isNew && state && screen === "gang") await gang.refresh();
   if (me && !me.isNew && state && (screen === "rob" || screen === "street")) await street.refresh();
+  if (me && !me.isNew && state && screen === "workshops") await works.refresh();
   if (me && !me.isNew && state && ["cafe", "food", "clinic", "home"].includes(screen)) await fights.refresh(screen === "food" ? "food" : screen === "cafe" ? "cafe" : null);
   busy = false;
   render();
@@ -230,6 +232,7 @@ function go(to) {
   scrollTo(0, 0);
   if (to === "gang") act(() => gang.refresh()).then(showScreen);
   else if (to === "mod" || to === "more") act(async () => { await mod.load(); if (to === "mod") await mod.refresh(); }).then(showScreen);
+  else if (to === "workshops") act(async () => { await works.refresh(); }).then(showScreen);
   else if (to === "rob" || to === "street") act(async () => { await street.refresh(); }).then(showScreen);
   else if (to === "cafe" || to === "food" || to === "clinic") act(async () => {}).then(showScreen);
   else if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); await places.loadMedals(); await gang.refresh(); if (to === "rank") await loadRank(); }).then(showScreen);
@@ -486,6 +489,7 @@ const underScreen = () => hubScreen("moon-star", "العالم السفلي", [
   hubCard('data-go="workshop"', "scene-workshop", "65% 60%", "السوق السودا", "سلاح ودرع بفلوس اللعبة"),
   hubCard('data-soon="رجالتك"', "scene-gang", "50% 55%", "رجالتك", "شغّل ناس يجيبولك دخل", true),
   hubCard('data-go="store"', "district-port", "50% 40%", "البضاعة المهربة", "اشتري رخيص وبيع غالي"),
+  hubCard('data-go="workshops"', "scene-projects", "50% 60%", "الورش", "بتنتج بضاعة وانت نايم"),
   hubCard('data-go="harbor"', "scene-quay", "50% 70%", "رصيف المراكب", "مواعيد المراكب ومعلومة القبطان"),
 ]);
 const moreScreen = () => hubScreen("ellipsis", "المزيد", [
@@ -495,6 +499,11 @@ const moreScreen = () => hubScreen("ellipsis", "المزيد", [
   hubCard('data-link="privacy.html"', "district-hara", "50% 60%", "الخصوصية", "بنعمل إيه ببياناتك"),
   ...(mod.role() ? [hubCard('data-go="mod"', "scene-elders", "70% 40%", "الإشراف", "البلاغات والصور")] : []),
 ]);
+
+const works = createWorks({
+  api, state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
+  page: (...a) => page(...a), goodName: (id) => places.goodName(id), render: () => render(),
+});
 
 const street = createStreet({
   api, me: () => me, state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
@@ -856,6 +865,7 @@ const GUIDE = [
   ["map", "مهمات الحارة", () => `<p>كل مستوى من 1 لـ 10 بيفتح 3 مهمات بجوايز، وفيه تحديات كبيرة على مدار الجولة بتدّي <b>رصيد</b> كمان. اللي عملته قبل كده محسوب.</p>`],
   ["store", "المشاريع", () => `<p>اشتري مشروع يجيبلك فلوس كل يوم لعبة، ولمّ الإيراد قبل ما يعدي 4 أيام. كل وحدة جديدة أغلى. والمشاريع بتتحسب في احترامك، وعدد وحداتها شرط للمستوى.</p>
       <p><b>التطوير:</b> 6 مراحل لكل مشروع (+25% دخل لكل مرحلة)، المرحلة رقم كذا بتاخد كذا يوم لعبة، وتطوير واحد في المرة. وتقدر تخلّصه على طول بالرصيد.</p>`],
+  ["factory", "الورش", () => `<p>من <b>العالم السفلي</b>. كل ورشة بتنتج صنف بضاعة لوحدها لحد 8 أيام لعبة وبعدها تقف. <b>اجمع الإنتاج</b> يدخل المخزن وتدفع تشغيله، والبيع من اليوم اللي بعده.</p><p>الصيانة بتقل 1% كل يوم لعبة (لحد 50%) وبتقلل الإنتاج، وتصلّحها بفلوس. ولكل ورشة 3 مستويات (+50% لكل مستوى). وفلوسها بتتحسب في الاحترام.</p>`],
   ["package", "المخزن والتجارة", () => `<p>اشتري بضاعة وهي رخيصة وبيعها وهي غالية. <b>المخزن من غير حد</b>: تشتري على قد فلوسك. السعر بيتغير كل يوم لعبة، والبيع من اليوم اللي بعد الشرا. ولما <b>مركب</b> ييجي الميناء بيشتري صنف بسعر عالي، بس بياخد من كل واحد بحد أقصى <b>500,000$ × مستواه</b>، والباقي يستنى المركب الجاي. وممكن تخسر لو السعر نزل.</p>
       <p>في <b>رصيف المراكب</b> (جوه العالم السفلي) تشوف المركب اللي راسي ومواعيد الجاية، وتقدر تدفع للقبطان بفلوس اللعبة علشان تعرف المركب الجاي عايز إيه.</p>`],
   ["landmark", "البنك والاستثمار", () => `<p>الإيداع بعمولة 5% والسحب ببلاش. والاستثمار بيقفل فلوسك أيام معينة ويرجعها بمكسب: 4% في 4 أيام، و15% في 12، و35% في 24.</p>`],
@@ -1018,7 +1028,7 @@ function render() {
   else if (!me.country) root.innerHTML = completeScreen();
   else {
     const asleep = left(state.asleep_until);
-    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, clinic: fights.clinicScreen, under: underScreen, more: moreScreen, path: pathScreen, street: street.screen, workshop: workshopScreen, gym: gymScreen, ...places.screens, profile: () => profile.screen(), mod: () => mod.screen(), hara: () => careerTabs() + places.screens.hara(), badges: () => careerTabs() + places.screens.badges(), rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
+    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, clinic: fights.clinicScreen, under: underScreen, more: moreScreen, path: pathScreen, street: street.screen, workshops: works.screen, workshop: workshopScreen, gym: gymScreen, ...places.screens, profile: () => profile.screen(), mod: () => mod.screen(), hara: () => careerTabs() + places.screens.hara(), badges: () => careerTabs() + places.screens.badges(), rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
     let body;
     if (roundOver() && !["home", "rank", "players", "guide", "badges", "more", "wallet", "path", "profile", "mod"].includes(screen)) body = places.roundEndScreen();
     else if (left(state.jail_until) && ["rob", "cafe", "food", "clinic", "gym", "street"].includes(screen)) body = jailScreen();
@@ -1055,6 +1065,7 @@ function wire() {
   gang.wire(root);
   fights.wire(root);
   street.wire(root);
+  works.wire(root);
   profile.wire(root);
   if (screen === "mod") mod.wire(root, (name) => profile.open(name === me.name ? null : name));
   if (screen === "rank") scammers.wire(root);
@@ -1158,6 +1169,7 @@ let ticks = 0;
 setInterval(async () => {
   let ended = false;
   root.querySelectorAll("[data-clock]").forEach((el) => (el.textContent = timeNow()));
+  works.tick(root);
   root.querySelectorAll("[data-until]").forEach((el) => {
     const s = left(el.dataset.until);
     el.textContent = clock(s);
