@@ -1,6 +1,6 @@
 // The Capo, phase 1. The screens only show what the server says; nothing here changes money or energy.
 // window.CAPO_API lets a local test swap in a fake server.
-import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag, EFFECTS, nameTag, FACES } from "./ui.js";
+import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggleSound, toast, suspense, fireworks, COUNTRIES, flag, EFFECTS, nameTag, FACES, intro } from "./ui.js";
 
 import { createPlaces } from "./places.js";
 import { createGang } from "./gang.js";
@@ -904,4 +904,5 @@ addEventListener("scroll", () => {
 }, { passive: true });
 
 api.onAuth(boot);
+intro(); // covers the screen while the game loads underneath
 boot();

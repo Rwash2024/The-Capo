@@ -89,3 +89,28 @@ export function fireworks() {
     }
   }, burst * 220));
 }
+
+/* the opening scene, once per visit (per tab). Entering is a tap, so the sound is allowed to play */
+export function intro() {
+  try {
+    if (sessionStorage.getItem("capo-intro") === "1") return;
+  } catch { /* private window */ }
+  const box = document.createElement("div");
+  box.className = "intro";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-label", "The Capo");
+  box.innerHTML = `<div class="in-bg"></div><div class="in-rays"></div><div class="in-box">
+    <img class="in-logo" src="art/logo-square.jpg" alt="">
+    <h1 class="in-title" dir="ltr">The Capo</h1><p class="in-tag">بلد المعلّمين مستنياك</p>
+    <button class="big in-go">ادخل البلد</button><button class="in-skip">تخطّي</button></div>`;
+  document.body.append(box);
+  const close = (play) => {
+    if (play) sfx("intro", 0.8);
+    try { sessionStorage.setItem("capo-intro", "1"); } catch { /* private window */ }
+    box.classList.add("out");
+    setTimeout(() => box.remove(), play && !calm() ? 1100 : 300);
+  };
+  box.querySelector(".in-go").onclick = () => close(true);
+  box.querySelector(".in-skip").onclick = () => close(false);
+  box.querySelector(".in-go").focus({ preventScroll: true });
+}
