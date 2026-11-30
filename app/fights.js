@@ -86,6 +86,7 @@ export function createFights(g) {
     return g.page("scene-clinic", "heart-pulse", "عيادة د. نادر في الأبراج", "العيادة", `صحتك <b class="num">${h}/100</b>`,
       `${news()}<div class="d-panel"><div class="lv-row"><span>الصحة</span><div class="bar"><i style="width:${h}%;--c:var(${h < 20 ? "--blood" : "--blue"})"></i></div><b class="num">${h}/100</b></div>
          <p class="dim">الصحة بترجع لوحدها نقطة كل دقيقتين. ولو أقل من 20 مينفعش تتخانق.</p></div>
+       <button class="refill" data-digest ${!S().fullness || S().cash < 500 * S().level ? "disabled" : ""}>${icon("cup-soda")}<span><b>كوباية مهضّم · الشبع −50</b><small>${!S().fullness ? "بطنك فاضية" : `${fmt(500 * S().level)}$ · الشبع دلوقتي ${S().fullness}`}</small></span></button>
        <button class="refill" data-clinic="" ${h >= 100 || S().cash < bandage() ? "disabled" : ""}>${icon("bandage")}<span><b>غيار وتطهير · +20 صحة</b><small>${fmt(bandage())}$</small></span></button>
        <button class="refill" data-clinic="1" ${h >= 100 || S().cash < fullCost() ? "disabled" : ""}>${icon("heart-pulse")}<span><b>علاج كامل</b><small>${h >= 100 ? "صحتك مليانة" : `${fmt(fullCost())}$`}</small></span></button>
        ${d ? `<p class="dim">خصمك ${d}% علشان الكاريزما بتاعتك.</p>` : '<p class="dim">الكاريزما بتعملك خصم هنا، لحد 35%.</p>'}`);
@@ -120,6 +121,7 @@ export function createFights(g) {
       fight(b.name, () => g.api.fightBot(b.id));
     });
     on("[data-fights-seen]", () => run(() => g.api.fightsSeen()));
+    on("[data-digest]", () => run(async () => { g.setState(await g.api.takeDigestive()); sfx("join"); toast("الشبع نزل"); }));
     on("[data-clinic]", async (d) => {
       const full = !!d.clinic, cost = full ? fullCost() : bandage();
       if (await g.ask(full ? "علاج كامل؟" : "غيار وتطهير؟", `<p>بـ ${money(cost)}.</p>`, "عالج", "لأ"))

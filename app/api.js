@@ -139,6 +139,7 @@ export const api = {
   fight: (name, venue) => take(db.rpc("fight", { p_name: name, p_venue: venue })),
   fightBot: (id) => take(db.rpc("fight_bot", { p_bot: id })),
   clinic: (full) => take(db.rpc("clinic", { p_full: full })),
+  takeDigestive: () => take(db.rpc("take_digestive")),
   skipWait: () => take(db.rpc("skip_wait")),
   gangs: () => take(db.rpc("gangs_list")),
   gangWork: () => take(db.rpc("gang_work")),
