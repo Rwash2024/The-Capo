@@ -78,8 +78,15 @@ const GAME_DAY = 6 * 36e5;
 const roundDays = () => (round ? Math.round((new Date(round.ends_at) - new Date(round.starts_at)) / GAME_DAY) : 84);
 const roundDay = () => (round ? Math.max(1, Math.min(roundDays(), Math.floor((Date.now() - new Date(round.starts_at)) / GAME_DAY) + 1)) : 1);
 const roundOver = () => round && Date.now() >= new Date(round.ends_at);
-// the game's clock: Cairo time for everyone, so a day in the round starts at the same moment for all players
-const timeNow = () => new Date().toLocaleTimeString("en-GB", { hour12: false, timeZone: "Africa/Cairo" });
+// the game's clock runs four times as fast as the real one: a game day is 6 real hours and starts at
+// 00:00, 06:00, 12:00 and 18:00 Cairo time (the round's start sits on one of those)
+const gameSeconds = () => (round ? (Math.floor((((Date.now() - new Date(round.starts_at)) % GAME_DAY) + GAME_DAY) % GAME_DAY / 1000) * 4) : 0);
+const timeNow = () => [Math.floor(gameSeconds() / 3600), Math.floor(gameSeconds() / 60) % 60, gameSeconds() % 60].map((n) => String(n).padStart(2, "0")).join(":");
+// the real moment a game day starts, as players in Egypt read it
+const realTime = (d) => new Date(new Date(round.starts_at).getTime() + (d - 1) * GAME_DAY).toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+// the next game days and when each one starts for real
+const schedule = () => (round ? Array.from({ length: Math.min(8, roundDays() - roundDay()) }, (_, i) => roundDay() + 1 + i)
+  .map((d) => `<div class="log-row"><span>يوم <b class="num">${d}</b></span><small class="num" dir="ltr">${realTime(d)}</small></div>`).join("") : "");
 // energy: time, the cafe and the restaurant fill up to max_energy (100); only the full refill reaches tank_energy (1000)
 const tank = () => state.tank_energy || 1000;
 // Arabic counting: 3 to 10 take the plural ("3 مرات"), everything else the singular ("11 مرة")
@@ -360,7 +367,7 @@ const EXPLAIN = [
     ["level", "trending-up", "المستوى", () => `كل مستوى ليه <b>شرطين</b>: احترام، وسرقات فردية ناجحة. لما تكمّلهم السيرفر بيطلّعك لوحده، واللي وصلتله مبينزلش. فيه 15 مستوى، وكل مستوى بيفتح 3 سرقات أصعب وبتكسّب أكتر، وأكبر السرقات كمان بتستنى يوم معيّن في الجولة. وكل مستوى بيزوّد أقصى كوبوناتك 20.`],
     ["respect", "crown", "الاحترام", () => "قيمتك دلوقتي، وبيزيد وينقص: كل نقطة مهارة (دراع وعقل وكاريزما) = 100، وكل 100$ في إيدك أو البنك = 1، وكل 20$ في المشاريع = 1، وكل لاعب تكسره = 1,000، ومعاهم اللي كسبته من الشغل الجماعي وكفالة الزميل. السلاح والدرع مبيحسبوش. الترتيب كله بالاحترام."],
     ["coupons", "ticket", "الكوبونات", () => `كل طلب في القهوة بكوبون، والشحن الكامل بكوبون لكل 100 طاقة. بتبدأ الجولة بـ 200، وبييجي كوبون كل 20 دقيقة (72 في اليوم الحقيقي) لحد <b class="num">${state.max_coupons}</b>. المطعم مبياخدش كوبونات.`],
-    ["day", "clock", "يوم اللعبة", () => `كل يوم لعبة ليه خبر في الجريدة: "حملة" (أصعب وبيكسّب أكتر)، أو "موسم"، أو "سوق نايم"، أو "عفو عام" (حجز أقصر)، أو "قعدة حلوة" (القهوة والمطعم أرخص). وفي أيام فيها <b>"صيدة النهارده"</b>: سرقة خاصة بمكسب ×2 ليوم واحد بس. وآخر 8 أيام في الجولة كل سرقة بـ +50%. يوم اللعبة 6 ساعات، يعني 4 أيام لعبة في اليوم الحقيقي. الجولة دي <b class="num">${roundDays()}</b> يوم لعبة، والساعة فوق بتوقيت القاهرة للكل.`],
+    ["day", "clock", "يوم اللعبة", () => `كل يوم لعبة ليه خبر في الجريدة: "حملة" (أصعب وبيكسّب أكتر)، أو "موسم"، أو "سوق نايم"، أو "عفو عام" (حجز أقصر)، أو "قعدة حلوة" (القهوة والمطعم أرخص). وفي أيام فيها <b>"صيدة النهارده"</b>: سرقة خاصة بمكسب ×2 ليوم واحد بس. وآخر 8 أيام في الجولة كل سرقة بـ +50%. يوم اللعبة 6 ساعات، يعني 4 أيام لعبة في اليوم الحقيقي. الجولة دي <b class="num">${roundDays()}</b> يوم لعبة، والساعة اللي فوق هي <b>ساعة اللعبة</b>: بتجري 4 أضعاف الساعة العادية، واليوم فيها 24 ساعة. أيام اللعبة بتبدأ الساعة 12 و6 الصبح و12 و6 بالليل بتوقيت القاهرة.</p>${dayEnds() ? `<p>اليوم الجاي بعد <b class="num" data-until="${dayEnds()}">${clock(left(dayEnds()))}</b></p>` : ""}<p><b>مواعيد الأيام الجاية بتوقيت القاهرة:</b></p>${schedule()}<p>`],
   ]],
 ];
 function explain(key) {
