@@ -4,13 +4,14 @@ import { esc, fmt, icon, toast, sfx, left, clock } from "./ui.js";
 
 // g: what main.js lends us (api, state(), setState, act, ask, page, count, day(), dayStart(), render)
 export function createPlaces(g) {
-  let projects = [], mine = [], goods = [], market = [], plans = [], missions = [], progress = [], badges = [], got = [], medals = [], quay = null;
-  const typed = { deposit: "", withdraw: "", invest: "", qty: {} };
+  let projects = [], mine = [], goods = [], market = [], plans = [], missions = [], progress = [], badges = [], got = [], medals = [], quay = null, wallet = null;
+  const typed = { deposit: "", withdraw: "", invest: "", code: "", qty: {} };
+  const balance = () => wallet?.balance ?? 0;
   const S = () => g.state();
   const money = (n) => `<b class="num">${fmt(n)}$</b>`;
 
   async function refresh() {
-    [mine, market, progress, got, quay] = await Promise.all([g.api.myProjects().catch(() => mine), g.api.market().catch(() => market), g.api.myHara().catch(() => progress), g.api.myAchievements().catch(() => got), g.api.harbor().catch(() => quay)]);
+    [mine, market, progress, got, quay, wallet] = await Promise.all([g.api.myProjects().catch(() => mine), g.api.market().catch(() => market), g.api.myHara().catch(() => progress), g.api.myAchievements().catch(() => got), g.api.harbor().catch(() => quay), g.api.wallet().catch(() => wallet)]);
     // a new achievement is announced once, the moment the server gives it
     const fresh = got.filter((x) => x.fresh).map((x) => badges.find((b) => b.id === x.id)).filter(Boolean);
     if (fresh.length) {
@@ -108,17 +109,30 @@ export function createPlaces(g) {
       : `<div class="d-panel center-box"><p>${icon("anchor")} الرصيف فاضي دلوقتي</p>${next ? `<small class="dim">أقرب مركب بعد ${until(next.day)}</small>` : ""}</div>`;
     const rows = quay.next.map((n) => `<div class="log-row"><span>${icon("ship")} يوم <b class="num">${n.day}</b> · ${n.good_id ? `عايز <b>${esc(goodName(n.good_id))}</b>` : "عايز إيه؟ محدش يعرف"}</span><small>بعد ${until(n.day)}</small></div>`).join("");
     // the captain is always there; what he says changes once his tip is paid for. His lines are our own
-    const poor = next && S().cash < quay.tip_price;
+    const poor = next && balance() < quay.tip_price;
     const say = !next ? "خلاص، مفيش مراكب تانية الجولة دي."
       : next.good_id ? `اسمعها ومتقولش إني قلت: مركب يوم <b class="num">${next.day}</b> هيشتري <b>${esc(goodName(next.good_id))}</b>. والشاطر يخزّن منها وهي رخيصة.`
       : "مش فاضي للرغي. عايز تعرف المركب الجاي هيشتري إيه؟ كل كلمة بتمنها.";
     const pay = next && !next.good_id
-      ? `<button class="big" data-tip ${poor ? "disabled" : ""}>معلومة · ${fmt(quay.tip_price)}$</button>${poor ? '<small class="dim">فلوسك مش كفاية</small>' : ""}` : "";
+      ? `<button class="big" data-tip ${poor ? "disabled" : ""}>معلومة · ${fmt(quay.tip_price)} رصيد</button><small class="dim">معاك <b class="num">${fmt(balance())}</b> رصيد${poor ? " · مش كفاية" : ""}</small>` : "";
     const tip = `<div class="d-panel captain-card"><img src="art/scene-captain.jpg" alt=""><div><small class="dim">القبطان</small><p class="say">«${say}»</p>${pay}</div></div>`;
     return head(`النهارده يوم <b class="num">${quay.day}</b>`,
       `${docked}<div class="d-panel"><h4>المراكب الجاية</h4>${rows || '<p class="dim">مفيش مراكب تانية في الجولة دي.</p>'}</div>${tip}
        <p class="dim">المركب بيشتري صنف واحد بسعر عالي، ويوم لعبة واحد بس. والبضاعة اللي اشتريتها النهارده متتباعش غير من بكرة.</p>
        <button class="mini" data-go="store">روح اشتري بضاعة</button>`);
+  }
+
+  /* ---------- رصيدك: the paid balance. No real payment yet: the welcome gift and codes ---------- */
+  const REASONS = { gift: "هدية البداية", code: "كود", captain_tip: "معلومة القبطان" };
+  function walletScreen() {
+    const when = (at) => new Date(at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Cairo" });
+    const rows = (wallet?.log || []).map((l) => `<div class="log-row"><span>${REASONS[l.reason] || esc(l.reason)} <b class="num" dir="ltr" style="color:var(${l.amount > 0 ? "--green" : "--blood"})">${l.amount > 0 ? "+" : ""}${fmt(l.amount)}</b></span><small class="num">${when(l.at)}</small></div>`).join("");
+    return g.page("district-towers", "gem", "بيفضل معاك بين الجولات", "رصيدك", "",
+      `<div class="d-panel center-box"><small class="dim">معاك</small><b class="num vault">${fmt(balance())}</b><span>رصيد</span></div>
+       <div class="d-panel"><h4>معاك كود؟</h4><div class="row"><input class="text-in" data-code maxlength="24" value="${esc(typed.code)}" placeholder="اكتب الكود" dir="ltr" aria-label="الكود"><button class="mini" data-redeem>فعّل</button></div></div>
+       <div class="d-panel"><h4>بتصرفه في إيه؟</h4><p class="dim">دلوقتي: معلومة القبطان في رصيف المراكب.</p><button class="mini" data-go="harbor">روح للرصيف</button>
+         <p class="dim">الشحن بفلوس حقيقية لسه مش متاح.</p></div>
+       <div class="d-panel"><h4>السجل <small>آخر 30 حركة · بتوقيت القاهرة</small></h4>${rows || '<p class="dim">لسه مفيش حركة.</p>'}</div>`);
   }
 
   /* ---------- bank ---------- */
@@ -185,8 +199,18 @@ export function createPlaces(g) {
     });
     on("[data-sell-good]", (d) => run(async () => { const r = await g.api.sellGoods(Number(d.sellGood)); g.setState(r.state); sfx("cash"); toast(`بعت بـ ${fmt(r.amount)}$ (${r.profit >= 0 ? "مكسب" : "خسارة"} ${fmt(Math.abs(r.profit))}$)`, r.profit >= 0); }));
     on("[data-tip]", async () => {
-      if (await g.ask("معلومة من القبطان", `<img class="captain" src="art/scene-captain.jpg" alt=""><p>بـ ${money(quay.tip_price)}، هتعرف المركب الجاي عايز إيه.</p>`, "ادفع", "لأ"))
+      if (await g.ask("معلومة من القبطان", `<img class="captain" src="art/scene-captain.jpg" alt=""><p>بـ <b class="num">${fmt(quay.tip_price)}</b> رصيد، هتعرف المركب الجاي عايز إيه.</p>`, "ادفع", "لأ"))
         run(async () => { const r = await g.api.buyTip(); g.setState(r.state); sfx("cash"); toast(`المركب الجاي عايز ${goodName(r.good_id)}`); });
+    });
+    root.querySelectorAll("[data-code]").forEach((el) => (el.oninput = () => (typed.code = el.value)));
+    on("[data-redeem]", () => {
+      const code = typed.code.trim();
+      if (!code) return toast("اكتب الكود.", false);
+      run(async () => {
+        const r = await g.api.redeem(code);
+        if (!r.ok) return toast(r.message, false);
+        typed.code = ""; sfx("cash"); toast(`+${fmt(r.amount)} رصيد`);
+      });
     });
     on("[data-deposit]", () => move(1));
     on("[data-withdraw]", () => move(-1));
@@ -200,5 +224,5 @@ export function createPlaces(g) {
     on("[data-take]", () => run(async () => { const r = await g.api.collectInvestment(); g.setState(r.state); sfx("cash"); toast(`رجعلك ${fmt(r.amount)}$`); }));
   }
 
-  return { load, refresh, loadMedals, wire, roundEndScreen, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, harbor: harborScreen, bank: bankScreen, badges: badgesScreen } };
+  return { balance, load, refresh, loadMedals, wire, roundEndScreen, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, harbor: harborScreen, wallet: walletScreen, bank: bankScreen, badges: badgesScreen } };
 }

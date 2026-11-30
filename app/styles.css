@@ -276,7 +276,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
   .d-menu{display:flex}.b-dock,.m-bar{display:none}
   .d-nav{padding:10px 18px}#toasts{top:12px}
   .d-hud{grid-template-columns:auto minmax(220px,1fr) minmax(0,2fr);gap:22px;align-items:center;padding:12px 18px}
-  .d-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible}.d-stats div{min-width:0}
+  .d-stats{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));overflow:visible}.d-stats div{min-width:0}
   .ptiles{padding:10px 18px;overflow:visible}.ptile{flex:1 1 0;min-width:0;max-width:96px;height:104px}
   .screen{padding:0 18px}
   .page{display:grid;grid-template-columns:minmax(260px,360px) minmax(0,1fr);align-items:start;gap:18px}
@@ -346,6 +346,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 .captain-card>img{width:104px;height:132px;flex:none;object-fit:cover;object-position:45% 20%;border-radius:10px}
 .captain-card>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}.captain-card .say{font-size:14px;line-height:1.75}.captain-card .say b{color:var(--lamp)}
 .docked{border-color:var(--green)}.ship-wants{font-size:18px}.ship-wants b{color:var(--lamp)}.ship-wants svg,.log-row svg{width:16px;height:16px;vertical-align:-2px}
+.d-stats .stat-wallet{cursor:pointer;border-color:var(--brass)}.d-stats .stat-wallet dd{color:var(--lamp)}
 /* a place that holds other places */
 .hub h2{display:flex;align-items:center;gap:8px;color:var(--lamp);margin:6px 0 12px}
 .hub-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;max-width:760px}

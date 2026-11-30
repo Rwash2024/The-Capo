@@ -20,7 +20,7 @@ const TILES = [
   ["players", "district-port", "50% 60%", "اللاعيبة"], ["badges", "scene-elders", "70% 50%", "إنجازاتي"], ["more", "district-black", "50% 70%", "المزيد"],
 ];
 // screens opened from inside a place keep that place's tile lit
-const INSIDE = { workshop: "under", store: "under", harbor: "under", guide: "more" };
+const INSIDE = { workshop: "under", store: "under", harbor: "under", guide: "more", wallet: "more" };
 
 let me = null, state = null, round = null, ops = [], menu = [], ranks = [];
 let screen = "home", last = null, busy = false;
@@ -313,7 +313,7 @@ function hud() {
   return `<header class="d-hud">
     <div class="d-me"><img class="avatar" src="${face(me.class, me.female, me.avatar)}" alt=""><div><button class="me-name" data-go="players" title="غيّر صورتك وتأثير اسمك"><b>${nameTag(me.name, me.name_effect)}</b><small>مستوى ${state.level} · ${esc(levelName())} · ${me.class}</small></button><button class="mini explain-btn" data-explain="power">${icon("circle-help")} شرح أرقامك</button></div></div>
     <div class="d-bars"><div ${tap("energy", "الطاقة")}><span>الطاقة</span>${energyBar()}<b class="num">${state.energy}/${fmt(tank())}</b></div>${bar("fullness", "الشبع", state.fullness, 100, "var(--green)")}${bar("health", "الصحة", state.health, 100, "var(--blue)")}</div>
-    <dl class="d-stats">${stat("cash", "الفلوس", fmt(state.cash) + "$")}${stat("respect", "الاحترام", fmt(state.respect))}${stat("arm", "دراع", state.skill_arm)}${stat("brain", "عقل", state.skill_brain)}${stat("charisma", "كاريزما", state.skill_charisma)}${stat("coupons", "الكوبونات", state.coupons > state.max_coupons ? fmt(state.coupons) : state.coupons + "/" + state.max_coupons)}</dl>
+    <dl class="d-stats">${stat("cash", "الفلوس", fmt(state.cash) + "$")}${stat("respect", "الاحترام", fmt(state.respect))}${stat("arm", "دراع", state.skill_arm)}${stat("brain", "عقل", state.skill_brain)}${stat("charisma", "كاريزما", state.skill_charisma)}${stat("coupons", "الكوبونات", state.coupons > state.max_coupons ? fmt(state.coupons) : state.coupons + "/" + state.max_coupons)}<div class="stat-wallet" data-go="wallet" role="button" tabindex="0" aria-label="رصيدك"><dt>رصيد</dt><dd class="num">${fmt(places.balance())}</dd></div></dl>
   </header>`;
 }
 
@@ -417,6 +417,7 @@ const underScreen = () => hubScreen("moon-star", "العالم السفلي", [
   hubCard('data-go="harbor"', "scene-quay", "50% 70%", "رصيف المراكب", "مواعيد المراكب ومعلومة القبطان"),
 ]);
 const moreScreen = () => hubScreen("ellipsis", "المزيد", [
+  hubCard('data-go="wallet"', "district-towers", "50% 45%", "رصيدك", "الرصيد والأكواد"),
   hubCard('data-go="guide"', "scene-mentor", "50% 45%", "إزاي تلعب", "كل اللي محتاجه علشان تبدأ"),
   hubCard('data-link="terms.html"', "scene-city", "45% 45%", "شروط اللعب", "قوانين البلد"),
   hubCard('data-link="privacy.html"', "district-hara", "50% 60%", "الخصوصية", "بنعمل إيه ببياناتك"),
@@ -683,7 +684,7 @@ const GUIDE = [
   ["shield-check", "قوانين البلد", () => `<ul>
       <li>حساب واحد لكل لاعب. ممنوع برامج اللعب الأوتوماتيك.</li>
       <li>لو لقيت غلطة أو ثغرة بلّغ عنها، ومتستغلهاش.</li>
-      <li>الفلوس الحقيقية مبتشتريش قوة هنا، كله بالمجهود.</li>
+      <li>فيه <b>رصيد</b> بيشتري حاجات في اللعبة، منها معلومة القبطان اللي ممكن تكسّبك أكتر. دلوقتي بييجي هدية وأكواد بس، ومفيش دفع بفلوس حقيقية.</li>
       <li>احترم الناس في الشات. التفاصيل في <a href="terms.html">شروط اللعب</a>.</li></ul>`],
 ];
 function guideScreen() {
@@ -808,7 +809,7 @@ function render() {
     const asleep = left(state.asleep_until);
     const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, under: underScreen, more: moreScreen, workshop: workshopScreen, gym: gymScreen, ...places.screens, rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
     let body;
-    if (roundOver() && !["home", "rank", "players", "guide", "badges", "more"].includes(screen)) body = places.roundEndScreen();
+    if (roundOver() && !["home", "rank", "players", "guide", "badges", "more", "wallet"].includes(screen)) body = places.roundEndScreen();
     else if (left(state.jail_until) && ["rob", "cafe", "food"].includes(screen)) body = jailScreen();
     else body = views[screen]();
     root.innerHTML = miniBar() + topBar() + hud() + tiles()
@@ -835,6 +836,8 @@ function wire() {
   on("[data-claim]", (d) => claim(Number(d.claim)));
   on("[data-daily]", (d) => claimDaily(Number(d.daily)));
   places.wire(root);
+  // the balance box in the numbers works from the keyboard too
+  root.querySelectorAll(".stat-wallet").forEach((el) => (el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go("wallet"); } }));
   gang.wire(root);
   on("[data-gear-tab]", (d) => { gearTab = d.gearTab; render(); });
   on("[data-gym-tab]", (d) => { gymTab = d.gymTab; render(); });
