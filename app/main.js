@@ -221,7 +221,7 @@ function go(to) {
   else if (to === "mod" || to === "more") act(async () => { await mod.load(); if (to === "mod") await mod.refresh(); }).then(showScreen);
   else if (to === "rob" || to === "street") act(async () => { await street.refresh(); }).then(showScreen);
   else if (to === "cafe" || to === "food" || to === "clinic") act(async () => {}).then(showScreen);
-  else if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); await places.loadMedals(); await gang.refresh(); if (to === "rank" && rankTab === "scam") await scammers.refresh(); }).then(showScreen);
+  else if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); await places.loadMedals(); await gang.refresh(); if (to === "rank") await loadRank(); }).then(showScreen);
   else { render(); showScreen(); }
 }
 // on a phone the numbers fill the first screenful, so jump to the place that was opened
@@ -706,10 +706,40 @@ function rankRow(r, i) {
   return `<div class="rank-row${r.name === me.name ? " me" : ""}"><b class="rk num">${["🥇", "🥈", "🥉"][i] || i + 1}</b><img class="avatar small" src="${face(r.class, r.female, r.avatar)}" alt=""><div class="who"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} · مستوى ${r.level}</small></div><b class="num">${fmt(r.respect)} <small>احترام</small></b></div>`;
 }
 
+/* the ranking page: a podium for the first three, then the rest; filters for country, character, level and name */
+const rankBy = { mine: false, cls: "", level: "", search: "" };
+let rankList = null, gangRanks = [];
+const RANK_KINDS = [["respect", "الاحترام", "احترام"], ["scam", "أوائل النصابين", "كسر"], ["robbers", "الحرامية", "سرقة"], ["gangs", "الشلل", "احترام"]];
+const loadRank = () => (rankTab === "scam" ? scammers.refresh() : loadRanks());
+async function loadRanks() {
+  if (rankTab === "gangs") gangRanks = await api.gangs();
+  else rankList = await api.rankings(rankTab, rankBy.mine ? me.country : null, rankBy.cls || null, rankBy.level ? Number(rankBy.level) : null, rankBy.search.trim() || null);
+}
+function rankCard(r, big) {
+  const unit = RANK_KINDS.find((k) => k[0] === rankTab)[2];
+  return `<div class="rk-card${big ? ` rk-top p${r.rank}` : ""}${r.name === me.name ? " me" : ""}" data-profile="${r.name === me.name ? "" : esc(r.name)}" role="button" tabindex="0">
+    <b class="rk-no num">${big ? ["🥇", "🥈", "🥉"][r.rank - 1] : "#" + r.rank}</b>
+    <span class="p-face"><img class="avatar${big ? "" : " small"}" src="${face(r.class, r.female, r.avatar)}" alt=""><i class="dot${r.online ? " on" : ""}"></i></span>
+    <span class="rk-who"><b>${flag(r.country)} ${nameTag(r.name, r.name_effect)}</b><small>${esc(r.class)} - ${r.level}${r.medals ? ` · 🏅 ${r.medals}` : ""}</small><small>الاحترام: <span class="num">${fmt(r.respect)}</span></small></span>
+    ${rankTab === "respect" ? "" : `<span class="rk-val"><b class="num">${fmt(r.value)}</b><small>${unit}</small></span>`}</div>`;
+}
 function rankScreen() {
-  return page("scene-elders", "trophy", `الجولة الأولى · يوم ${roundDay()} من ${roundDays()}`, "الترتيب", "مين الكبير في البلد النهارده",
-    `<div class="g-tabs rank-tabs">${[["respect", "بالاحترام"], ["scam", "أوائل النصابين"]].map(([k, v]) => `<button data-rank-tab="${k}" class="${rankTab === k ? "on" : ""}">${v}</button>`).join("")}</div>
-    ${rankTab === "scam" ? scammers.screen() : `<div class="list one">${ranks.map(rankRow).join("") || '<p class="dim">لسه مفيش لاعيبة.</p>'}</div>`}<button class="mini" data-go="rank">حدّث الترتيب</button>`);
+  const tabs = `<div class="g-tabs rank-tabs">${RANK_KINDS.map(([k, label]) => `<button data-rank-tab="${k}" class="${rankTab === k ? "on" : ""}">${label}</button>`).join("")}</div>`;
+  const head = (body) => page("scene-elders", "trophy", `الجولة الأولى · يوم ${roundDay()} من ${roundDays()}`, "الترتيب", "مين الكبير في البلد النهارده", tabs + body);
+  if (rankTab === "scam") return head(`${scammers.screen()}<button class="mini" data-go="rank">حدّث الترتيب</button>`);
+  if (rankTab === "gangs") {
+    return head(`<div class="list one">${gangRanks.map((g, i) => `<div class="rk-card"><b class="rk-no num">#${i + 1}</b><span class="rk-who"><b>${esc(g.name)}</b><small>الريس ${esc(g.boss || "")} · ${g.members}/${g.cap}</small></span><span class="rk-val"><b class="num">${fmt(g.respect)}</b><small>احترام</small></span></div>`).join("") || '<p class="dim">لسه مفيش شلل.</p>'}</div>`);
+  }
+  const rows = rankList || [];
+  const option = (v, label, cur) => `<option value="${v}" ${String(cur) === String(v) ? "selected" : ""}>${label}</option>`;
+  const filters = `<div class="rk-filters">
+      <div class="g-tabs"><button data-rank-scope="" class="${rankBy.mine ? "" : "on"}">العالم</button><button data-rank-scope="1" class="${rankBy.mine ? "on" : ""}">${flag(me.country)} بلدك</button></div>
+      <select data-rank-class aria-label="الشخصية">${option("", "كل الشخصيات", rankBy.cls)}${CLASSES.map((c) => option(c, c, rankBy.cls)).join("")}</select>
+      <select data-rank-level aria-label="المستوى">${option("", "كل المستويات", rankBy.level)}${levels.map((l) => option(l.level, `مستوى ${l.level}`, rankBy.level)).join("")}</select>
+      <form class="rk-search" data-rank-form><input class="text-in" data-rank-search maxlength="16" value="${esc(rankBy.search)}" placeholder="ابحث عن لاعب" aria-label="ابحث عن لاعب"><button class="mini" type="submit">دوّر</button></form></div>`;
+  const top = rows.filter((r) => r.rank <= 3), rest = rows.filter((r) => r.rank > 3);
+  return head(`${filters}${top.length ? `<div class="rk-podium">${top.map((r) => rankCard(r, true)).join("")}</div>` : ""}
+    <div class="rk-rest">${rest.map((r) => rankCard(r)).join("")}</div>${rows.length ? "" : '<p class="dim">مفيش حد بالمواصفات دي.</p>'}<button class="mini" data-go="rank">حدّث الترتيب</button>`);
 }
 
 // pick your portrait: your character's own, or one of the extra ones
@@ -975,7 +1005,7 @@ function wire() {
   profile.wire(root);
   if (screen === "mod") mod.wire(root, (name) => profile.open(name === me.name ? null : name));
   if (screen === "rank") scammers.wire(root);
-  on("[data-rank-tab]", (d) => { rankTab = d.rankTab; render(); if (rankTab === "scam") scammers.refresh().then(render); });
+  on("[data-rank-tab]", (d) => { rankTab = d.rankTab; rankList = null; render(); act(loadRank); });
   on("[data-gear-tab]", (d) => { gearTab = d.gearTab; render(); });
   on("[data-gym-tab]", (d) => { gymTab = d.gymTab; render(); });
   on("[data-train]", (d) => train(Number(d.train), Number(d.times || 1)));
@@ -985,6 +1015,12 @@ function wire() {
   if (screen === "guide") markGuide();
   // the guide's contents jump inside the page without changing the address
   root.querySelectorAll(".guide-toc a").forEach((a) => (a.onclick = (e) => { e.preventDefault(); document.querySelector(a.getAttribute("href"))?.scrollIntoView({ block: "start", behavior: "smooth" }); }));
+  const reRank = () => act(loadRanks);
+  on("[data-rank-scope]", (d) => { rankBy.mine = !!d.rankScope; reRank(); });
+  root.querySelectorAll("[data-rank-class]").forEach((el) => (el.onchange = () => { rankBy.cls = el.value; reRank(); }));
+  root.querySelectorAll("[data-rank-level]").forEach((el) => (el.onchange = () => { rankBy.level = el.value; reRank(); }));
+  root.querySelectorAll("[data-rank-search]").forEach((el) => (el.oninput = () => (rankBy.search = el.value)));
+  root.querySelectorAll("[data-rank-form]").forEach((el) => (el.onsubmit = (e) => { e.preventDefault(); reRank(); }));
   on("[data-level]", (d) => { pathLevel = Number(d.level); render(); root.querySelector(".career-tabs")?.scrollIntoView({ block: "start" }); });
   on("[data-link]", (d) => location.assign(d.link));
   on("[data-soon]", (d) => toast(d.soon + ": لسه بنبنيه، قريب."));

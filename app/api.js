@@ -121,6 +121,7 @@ export const api = {
   setNameEffect: (effect) => take(db.rpc("set_name_effect", { p_effect: effect })),
   leaderboard: () => take(db.rpc("leaderboard")),
   topScammers: () => take(db.rpc("top_scammers")),
+  rankings: (kind, country, cls, level, search) => take(db.rpc("rankings", { p_kind: kind, p_country: country, p_class: cls, p_level: level, p_search: search })),
   streetBoard: () => take(db.rpc("street_board")),
   streetSeen: () => take(db.rpc("street_seen")),
   streetJoin: (heist, times) => take(db.rpc("street_join", { p_heist: heist, p_times: times })),
