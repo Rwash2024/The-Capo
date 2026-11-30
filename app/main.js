@@ -13,11 +13,14 @@ const DISTRICTS = { hara: "الحارة القديمة", port: "الميناء",
 // [screen or "" while not built yet, picture, focus, label]
 const TILES = [
   ["home", "district-hara", "50% 60%", "الرئيسية"], ["rob", "district-desert", "50% 40%", "السرقة"], ["cafe", "scene-cafe", "50% 60%", "القهوة"],
-  ["food", "scene-elders", "20% 60%", "المطعم"], ["rank", "district-towers", "50% 45%", "الترتيب"], ["players", "district-port", "50% 60%", "اللاعيبة"],
-  ["gym", "scene-gym", "50% 40%", "التدريب"], ["", "scene-clinic", "50% 45%", "العيادة"], ["", "scene-arena", "50% 55%", "الحلبة"],
-  ["workshop", "scene-workshop", "65% 60%", "الورشة"], ["projects", "scene-projects", "50% 60%", "المشاريع"], ["bank", "scene-bank", "55% 70%", "البنك"],
-  ["store", "district-black", "50% 55%", "المخزن"], ["hara", "scene-mentor", "50% 45%", "مهمات الحارة"], ["badges", "scene-elders", "70% 50%", "إنجازاتي"], ["", "scene-city", "45% 45%", "المدينة"], ["gang", "scene-gang", "50% 55%", "الشلّة"],
+  ["food", "scene-elders", "20% 60%", "المطعم"], ["hara", "scene-mentor", "50% 45%", "المهمات"], ["under", "district-black", "50% 40%", "العالم السفلي"],
+  ["gang", "scene-gang", "50% 55%", "الشلّة"], ["projects", "scene-projects", "50% 60%", "المشاريع"], ["gym", "scene-gym", "50% 40%", "التدريب"],
+  ["", "scene-arena", "50% 55%", "الحلبة"], ["", "scene-clinic", "50% 45%", "العيادة"], ["bank", "scene-bank", "55% 70%", "البنك"],
+  ["", "scene-city", "45% 45%", "المدينة"], ["", "district-towers", "50% 30%", "الحرب"], ["rank", "district-towers", "50% 45%", "الترتيب"],
+  ["players", "district-port", "50% 60%", "اللاعيبة"], ["badges", "scene-elders", "70% 50%", "إنجازاتي"], ["more", "district-black", "50% 70%", "المزيد"],
 ];
+// screens opened from inside a place keep that place's tile lit
+const INSIDE = { workshop: "under", store: "under", harbor: "under", guide: "more" };
 
 let me = null, state = null, round = null, ops = [], menu = [], ranks = [];
 let screen = "home", last = null, busy = false;
@@ -367,7 +370,7 @@ function watchHud() {
 }
 
 const tiles = () => `<nav class="ptiles" aria-label="أماكن البلد">${TILES.map(([k, art, pos, label]) => k
-  ? `<button class="ptile${screen === k ? " on" : ""}" data-go="${k}"><img src="art/${art}.jpg" style="object-position:${pos}" alt=""><span>${label}</span></button>`
+  ? `<button class="ptile${(INSIDE[screen] || screen) === k ? " on" : ""}" data-go="${k}"><img src="art/${art}.jpg" style="object-position:${pos}" alt=""><span>${label}</span></button>`
   : `<button class="ptile soon" data-soon="${label}"><img src="art/${art}.jpg" style="object-position:${pos}" alt=""><em>قريب</em><span>${label}</span></button>`).join("")}</nav>`;
 
 const dock = () => {
@@ -396,12 +399,28 @@ function heroesBox() {
 const places = createPlaces({
   api, me: () => me, perk: () => perk(), state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
   page: (...a) => page(...a), count: (...a) => count(...a), day: () => roundDay(), render: () => render(),
+  dayStart: (d) => (round ? new Date(new Date(round.starts_at).getTime() + (d - 1) * GAME_DAY).toISOString() : null),
 });
 
 const gang = createGang({
   api, me: () => me, state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
   page: (...a) => page(...a), count: (...a) => count(...a), render: () => render(),
 });
+
+/* ---------- places that hold other places ---------- */
+const hubCard = (attrs, art, pos, title, text, soon) => `<button class="hub-card${soon ? " soon" : ""}" ${attrs}><img src="art/${art}.jpg" style="object-position:${pos}" alt="">${soon ? "<em>قريب</em>" : ""}<b>${title}</b><small>${text}</small></button>`;
+const hubScreen = (ic, title, cards) => `<section class="hub"><h2>${icon(ic)} ${title}</h2><div class="hub-grid">${cards.join("")}</div></section>`;
+const underScreen = () => hubScreen("moon-star", "العالم السفلي", [
+  hubCard('data-go="workshop"', "scene-workshop", "65% 60%", "السوق السودا", "سلاح ودرع بفلوس اللعبة"),
+  hubCard('data-soon="رجالتك"', "scene-gang", "50% 55%", "رجالتك", "شغّل ناس يجيبولك دخل", true),
+  hubCard('data-go="store"', "district-port", "50% 40%", "البضاعة المهربة", "اشتري رخيص وبيع غالي"),
+  hubCard('data-go="harbor"', "district-port", "80% 75%", "رصيف المراكب", "مواعيد المراكب ومعلومة القبطان"),
+]);
+const moreScreen = () => hubScreen("ellipsis", "المزيد", [
+  hubCard('data-go="guide"', "scene-mentor", "50% 45%", "إزاي تلعب", "كل اللي محتاجه علشان تبدأ"),
+  hubCard('data-link="terms.html"', "scene-city", "45% 45%", "شروط اللعب", "قوانين البلد"),
+  hubCard('data-link="privacy.html"', "district-hara", "50% 60%", "الخصوصية", "بنعمل إيه ببياناتك"),
+]);
 
 /* ---------- screens ---------- */
 // the top of the newspaper: today's event and today's catch, with the time left in this game day
@@ -439,7 +458,7 @@ function homeScreen() {
       <button class="go-rob" data-go="rob" ${best ? `data-quick="${best.id}"` : ""}><span>روح اسرق</span><small>${best ? `${esc(best.name)} · فرصتك ${chanceOf(best)}% · طاقتك ${state.energy}` : "شوف العمليات اللي تناسب طاقتك"}</small></button>
       <div class="d-panel"><h4>أول 3 <small>بالاحترام</small></h4>${ranks.slice(0, 3).map(rankRow).join("") || '<p class="dim">لسه مفيش لاعيبة.</p>'}</div>
       ${levelPanel()}
-      <div class="d-panel"><h4>لسه جاي</h4><p class="dim">العيادة، والحلبة، والمدينة، وسرقات الشلّة. المربعات المقفولة فوق هتفتح مرحلة ورا مرحلة.</p></div>
+      <div class="d-panel"><h4>لسه جاي</h4><p class="dim">العيادة، والحلبة، والمدينة، والحرب، ورجالتك، وسرقات الشلّة. المربعات المقفولة فوق هتفتح مرحلة ورا مرحلة.</p></div>
     </aside></div>`;
 }
 
@@ -650,7 +669,8 @@ const GUIDE = [
   ["award", "الإنجازات والميداليات", () => `<p><b>الإنجازات</b> بتاخدها وانت بتلعب. و<b>الميداليات</b> بتتوزع لما الجولة تخلص: أول 3 بالاحترام، وأحسن واحد في كل شخصية وكل بلد، وملك السرقات، وأكبر خزنة. الاتنين شكل بس، مبيزوّدوش قوة. وشارة ⭐ من أبطال النهارده.</p>`],
   ["map", "مهمات الحارة", () => `<p>كل مستوى من 1 لـ 10 بيفتح 3 مهمات بجوايز، وفيه تحديات كبيرة على مدار الجولة. اللي عملته قبل كده محسوب.</p>`],
   ["store", "المشاريع", () => `<p>اشتري مشروع يجيبلك فلوس كل يوم لعبة، ولمّ الإيراد قبل ما يعدي 4 أيام. كل وحدة جديدة أغلى، والفلوس اللي بتحطها بتزوّد احترامك.</p>`],
-  ["package", "المخزن والتجارة", () => `<p>اشتري بضاعة وهي رخيصة وبيعها وهي غالية. السعر بيتغير كل يوم لعبة، والبيع من اليوم اللي بعد الشرا. ولما <b>مركب</b> ييجي الميناء بيشتري صنف بسعر عالي. وممكن تخسر لو السعر نزل.</p>`],
+  ["package", "المخزن والتجارة", () => `<p>اشتري بضاعة وهي رخيصة وبيعها وهي غالية. السعر بيتغير كل يوم لعبة، والبيع من اليوم اللي بعد الشرا. ولما <b>مركب</b> ييجي الميناء بيشتري صنف بسعر عالي. وممكن تخسر لو السعر نزل.</p>
+      <p>في <b>رصيف المراكب</b> (جوه العالم السفلي) تشوف المركب اللي راسي ومواعيد الجاية، وتقدر تدفع للقبطان بفلوس اللعبة علشان تعرف المركب الجاي عايز إيه.</p>`],
   ["landmark", "البنك والاستثمار", () => `<p>الإيداع بعمولة 5% والسحب ببلاش. والاستثمار بيقفل فلوسك أيام معينة ويرجعها بمكسب: 4% في 4 أيام، و15% في 12، و35% في 24.</p>`],
   ["trophy", "الترتيب والجولة", () => `<p>الترتيب بالاحترام، وكل سرقة ناجحة بتديك نقطتين احترام على كل نقطة طاقة صرفتها فيها. لما الجولة تخلص بتيجي استراحة، وبعدها جولة جديدة كل الناس بتبدأ فيها من الأول.</p>`],
   ["lightbulb", "نصايح سريعة", () => `<ul>
@@ -784,9 +804,9 @@ function render() {
   else if (!me.country) root.innerHTML = completeScreen();
   else {
     const asleep = left(state.asleep_until);
-    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, workshop: workshopScreen, gym: gymScreen, ...places.screens, rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
+    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, under: underScreen, more: moreScreen, workshop: workshopScreen, gym: gymScreen, ...places.screens, rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
     let body;
-    if (roundOver() && !["home", "rank", "players", "guide", "badges"].includes(screen)) body = places.roundEndScreen();
+    if (roundOver() && !["home", "rank", "players", "guide", "badges", "more"].includes(screen)) body = places.roundEndScreen();
     else if (left(state.jail_until) && ["rob", "cafe", "food"].includes(screen)) body = jailScreen();
     else body = views[screen]();
     root.innerHTML = miniBar() + topBar() + hud() + tiles()
@@ -823,6 +843,7 @@ function wire() {
   if (screen === "guide") markGuide();
   // the guide's contents jump inside the page without changing the address
   root.querySelectorAll(".guide-toc a").forEach((a) => (a.onclick = (e) => { e.preventDefault(); document.querySelector(a.getAttribute("href"))?.scrollIntoView({ block: "start", behavior: "smooth" }); }));
+  on("[data-link]", (d) => location.assign(d.link));
   on("[data-soon]", (d) => toast(d.soon + ": لسه بنبنيه، قريب."));
   on("[data-filter]", (d) => { filter = d.filter; listOpen = false; last = null; render(); });
   on("[data-open]", () => { listOpen = !listOpen; render(); root.querySelector(".pick-list .on")?.scrollIntoView({ block: "nearest" }); });

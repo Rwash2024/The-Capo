@@ -1,16 +1,16 @@
 // Four places: the alley's missions, projects, the warehouse and the bank.
 // Like main.js, the screens only show what the server says; every change is a server call.
-import { esc, fmt, icon, toast, sfx } from "./ui.js";
+import { esc, fmt, icon, toast, sfx, left, clock } from "./ui.js";
 
-// g: what main.js lends us (api, state(), setState, act, ask, page, count, day(), render)
+// g: what main.js lends us (api, state(), setState, act, ask, page, count, day(), dayStart(), render)
 export function createPlaces(g) {
-  let projects = [], mine = [], goods = [], market = [], plans = [], missions = [], progress = [], badges = [], got = [], medals = [];
+  let projects = [], mine = [], goods = [], market = [], plans = [], missions = [], progress = [], badges = [], got = [], medals = [], quay = null;
   const typed = { deposit: "", withdraw: "", invest: "", qty: {} };
   const S = () => g.state();
   const money = (n) => `<b class="num">${fmt(n)}$</b>`;
 
   async function refresh() {
-    [mine, market, progress, got] = await Promise.all([g.api.myProjects().catch(() => mine), g.api.market().catch(() => market), g.api.myHara().catch(() => progress), g.api.myAchievements().catch(() => got)]);
+    [mine, market, progress, got, quay] = await Promise.all([g.api.myProjects().catch(() => mine), g.api.market().catch(() => market), g.api.myHara().catch(() => progress), g.api.myAchievements().catch(() => got), g.api.harbor().catch(() => quay)]);
     // a new achievement is announced once, the moment the server gives it
     const fresh = got.filter((x) => x.fresh).map((x) => badges.find((b) => b.id === x.id)).filter(Boolean);
     if (fresh.length) {
@@ -92,6 +92,30 @@ export function createPlaces(g) {
        <div class="gear-list">${market.map(card).join("")}</div>`);
   }
 
+  /* ---------- the ships' quay: who is docked today, who is coming, and the captain's tip ---------- */
+  const goodName = (id) => goods.find((x) => x.id === id)?.name || "";
+  // a countdown to the start of a game day
+  const until = (day) => { const at = g.dayStart(day); return at ? `<b class="num" data-until="${at}">${clock(left(at))}</b>` : ""; };
+  function harborScreen() {
+    const head = (sub, body) => g.page("district-port", "ship", "المراكب بتيجي وتمشي", "رصيف المراكب", sub, body);
+    if (!quay?.next) return head("", '<p class="dim">مقدرناش نوصل للرصيف. جرّب تاني بعد شوية.</p><button class="mini" data-go="harbor">حدّث</button>');
+    const m = market.find((x) => x.good_id === quay.now), next = quay.next[0];
+    const docked = quay.now
+      ? `<div class="d-panel docked"><h4>مركب راسي دلوقتي <small>هيمشي بعد ${until(quay.day + 1)}</small></h4>
+          <p class="ship-wants">${icon("ship")} عايز <b>${esc(goodName(quay.now))}</b></p>
+          ${m ? `<p class="dim">بيشتري الوحدة بـ ${money(m.sell)} (سعرها في السوق النهارده ${money(m.price)}). ${m.qty ? `معاك <b class="num">${fmt(m.qty)}</b>.` : "مفيش معاك منها."}</p>` : ""}
+          <button class="big" data-sell-good="${quay.now}" ${m?.can_sell ? "" : "disabled"}>${m?.can_sell ? `بيع الكل · ${fmt(m.sell * m.qty)}$` : m?.qty ? "اشتريتها النهارده: البيع من بكرة" : "مفيش حاجة تبيعها"}</button></div>`
+      : `<div class="d-panel center-box"><p>${icon("anchor")} الرصيف فاضي دلوقتي</p>${next ? `<small class="dim">أقرب مركب بعد ${until(next.day)}</small>` : ""}</div>`;
+    const rows = quay.next.map((n) => `<div class="log-row"><span>${icon("ship")} يوم <b class="num">${n.day}</b> · ${n.good_id ? `عايز <b>${esc(goodName(n.good_id))}</b>` : "عايز إيه؟ محدش يعرف"}</span><small>بعد ${until(n.day)}</small></div>`).join("");
+    const poor = next && S().cash < quay.tip_price;
+    const tip = !next ? "" : next.good_id ? '<p class="dim">القبطان قالك على المركب الجاي. اشتري البضاعة وهي رخيصة قبل ما يوصل.</p>'
+      : `<button class="refill" data-tip ${poor ? "disabled" : ""}>${icon("message-circle-question")}<span><b>معلومة من القبطان</b><small>${fmt(quay.tip_price)}$ · تعرف المركب الجاي عايز إيه${poor ? " · فلوسك مش كفاية" : ""}</small></span></button>`;
+    return head(`النهارده يوم <b class="num">${quay.day}</b>`,
+      `${docked}<div class="d-panel"><h4>المراكب الجاية</h4>${rows || '<p class="dim">مفيش مراكب تانية في الجولة دي.</p>'}</div>${tip}
+       <p class="dim">المركب بيشتري صنف واحد بسعر عالي، ويوم لعبة واحد بس. والبضاعة اللي اشتريتها النهارده متتباعش غير من بكرة.</p>
+       <button class="mini" data-go="store">روح اشتري بضاعة</button>`);
+  }
+
   /* ---------- bank ---------- */
   function bankScreen() {
     const s = S(), running = plans.find((p) => p.id === s.invest_plan), top = 200000 * s.level, ready = running && g.day() >= s.invest_due;
@@ -155,6 +179,10 @@ export function createPlaces(g) {
       run(async () => { g.setState(await g.api.buyGoods(m.good_id, n)); typed.qty[m.good_id] = ""; sfx("join"); toast(`اشتريت ${fmt(n)}`); });
     });
     on("[data-sell-good]", (d) => run(async () => { const r = await g.api.sellGoods(Number(d.sellGood)); g.setState(r.state); sfx("cash"); toast(`بعت بـ ${fmt(r.amount)}$ (${r.profit >= 0 ? "مكسب" : "خسارة"} ${fmt(Math.abs(r.profit))}$)`, r.profit >= 0); }));
+    on("[data-tip]", async () => {
+      if (await g.ask("معلومة من القبطان", `<p>بـ ${money(quay.tip_price)}، هتعرف المركب الجاي عايز إيه.</p>`, "ادفع", "لأ"))
+        run(async () => { const r = await g.api.buyTip(); g.setState(r.state); sfx("cash"); toast(`المركب الجاي عايز ${goodName(r.good_id)}`); });
+    });
     on("[data-deposit]", () => move(1));
     on("[data-withdraw]", () => move(-1));
     on("[data-fill-money]", (d) => { typed[d.fillMoney] = String(d.fillMoney === "deposit" ? S().cash : S().bank || 0); g.render(); });
@@ -167,5 +195,5 @@ export function createPlaces(g) {
     on("[data-take]", () => run(async () => { const r = await g.api.collectInvestment(); g.setState(r.state); sfx("cash"); toast(`رجعلك ${fmt(r.amount)}$`); }));
   }
 
-  return { load, refresh, loadMedals, wire, roundEndScreen, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, bank: bankScreen, badges: badgesScreen } };
+  return { load, refresh, loadMedals, wire, roundEndScreen, screens: { hara: haraScreen, projects: projectsScreen, store: storeScreen, harbor: harborScreen, bank: bankScreen, badges: badgesScreen } };
 }
