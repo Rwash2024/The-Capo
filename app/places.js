@@ -142,7 +142,7 @@ export function createPlaces(g) {
   }
 
   /* ---------- رصيدك: the paid balance. No real payment yet: the welcome gift and codes ---------- */
-  const REASONS = { gift: "هدية البداية", code: "كود", captain_tip: "معلومة القبطان", finish_upgrade: "خلّصت تطوير" };
+  const REASONS = { gift: "هدية البداية", code: "كود", captain_tip: "معلومة القبطان", finish_upgrade: "خلّصت تطوير", skip: "خرجت بدري" };
   const reasonOf = (r) => REASONS[r] || (r.startsWith("challenge:") ? "تحدي كبير" : esc(r));
   function walletScreen() {
     const when = (at) => new Date(at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Cairo" });

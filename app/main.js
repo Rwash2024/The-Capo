@@ -5,6 +5,7 @@ import { esc, fmt, left, clock, face, icon, drawIcons, sfx, soundEnabled, toggle
 import { createPlaces } from "./places.js";
 import { createGang } from "./gang.js";
 import { createStreet } from "./street.js";
+import { createFights } from "./fights.js";
 
 const api = window.CAPO_API || (await import("./api.js")).api;
 const root = document.getElementById("app");
@@ -16,7 +17,7 @@ const TILES = [
   ["home", "district-hara", "50% 60%", "الرئيسية"], ["rob", "district-desert", "50% 40%", "السرقة"], ["cafe", "scene-cafe", "50% 60%", "القهوة"],
   ["food", "scene-elders", "20% 60%", "المطعم"], ["hara", "scene-mentor", "50% 45%", "المهمات"], ["path", "scene-city", "50% 35%", "المسيرة"], ["under", "district-black", "50% 40%", "العالم السفلي"],
   ["gang", "scene-gang", "50% 55%", "الشلّة"], ["projects", "scene-projects", "50% 60%", "المشاريع"], ["gym", "scene-gym", "50% 40%", "التدريب"],
-  ["", "scene-arena", "50% 55%", "الحلبة"], ["", "scene-clinic", "50% 45%", "العيادة"], ["bank", "scene-bank", "55% 70%", "البنك"],
+  ["", "scene-arena", "50% 55%", "الحلبة"], ["clinic", "scene-clinic", "50% 45%", "العيادة"], ["bank", "scene-bank", "55% 70%", "البنك"],
   ["", "scene-city", "45% 45%", "المدينة"], ["", "district-towers", "50% 30%", "الحرب"], ["rank", "district-towers", "50% 45%", "الترتيب"],
   ["players", "district-port", "50% 60%", "اللاعيبة"], ["badges", "scene-elders", "70% 50%", "إنجازاتي"], ["more", "district-black", "50% 70%", "المزيد"],
 ];
@@ -168,6 +169,7 @@ async function act(fn) {
   if (me && !me.isNew && state) await places.refresh();
   if (me && !me.isNew && state && screen === "gang") await gang.refresh();
   if (me && !me.isNew && state && (screen === "rob" || screen === "street")) await street.refresh();
+  if (me && !me.isNew && state && ["cafe", "food", "clinic", "home"].includes(screen)) await fights.refresh(screen === "food" ? "food" : screen === "cafe" ? "cafe" : null);
   busy = false;
   render();
 }
@@ -184,6 +186,7 @@ async function boot() {
       await places.load();
       await gang.refresh();
       await street.refresh();
+      await fights.refresh("cafe");
       heroes = await api.heroes().catch(() => []);
       [progress, daily] = await Promise.all([api.myMissions(), api.myDaily()]);
       round = (await api.rounds())[0];
@@ -201,9 +204,11 @@ function go(to) {
   screen = to;
   last = null;
   pathLevel = 0;
+  fights.leave();
   scrollTo(0, 0);
   if (to === "gang") act(() => gang.refresh()).then(showScreen);
   else if (to === "rob" || to === "street") act(async () => { await street.refresh(); }).then(showScreen);
+  else if (to === "cafe" || to === "food" || to === "clinic") act(async () => {}).then(showScreen);
   else if (to === "rank" || to === "home" || to === "players") act(async () => { [ranks, heroes] = await Promise.all([api.leaderboard(), api.heroes().catch(() => heroes)]); await places.loadMedals(); await gang.refresh(); }).then(showScreen);
   else { render(); showScreen(); }
 }
@@ -334,7 +339,7 @@ const EXPLAIN = [
   ["أرقام تانية", [
     ["energy", "zap", "الطاقة", () => `كل سرقة بتاخد طاقة. الوقت بيرجّع 5 كل 3 دقايق، والقهوة والمطعم بيملوا، بس كلهم لحد <b class="num">${state.max_energy}</b> بس. "شحن كامل" في صفحة السرقة بيوصلك لـ <b class="num">${fmt(tank())}</b> بفلوس اللعبة والكوبونات. الخط اللي على الشريط هو حد الـ ${state.max_energy}.`],
     ["fullness", "soup", "الشبع", () => "كل أكلة أو مشروب بيزوّده، وبينزل نقطة كل دقيقتين. لو وصل 100 هتنام 5 دقايق ومتعرفش تسرق ولا تطلب. اللعبة بتنبّهك قبل الطلب اللي هينيّمك، و\"املا طاقتي\" بيقف لوحده قبل النوم."],
-    ["health", "heart-pulse", "الصحة", () => "دلوقتي مليانة على طول. لما الخناقات تفتح هتنزل لما حد يضربك، ولو خلصت هتروح المستشفى."],
+    ["health", "heart-pulse", "الصحة", () => "بتنزل في الخناقات، وبترجع نقطة كل دقيقتين. لو وصلت صفر بتدخل المستشفى من 10 لـ 30 دقيقة. ولو أقل من 20 مينفعش تتخانق، والعيادة بتعالجك بفلوس اللعبة."],
     ["cash", "banknote", "الفلوس", () => `بتيجي من السرقة، ومهمات الحارة، والمشاريع، والتجارة. في البنك عندك <b class="num">${fmt(state.bank || 0)}$</b>. ولما الخناقات تفتح، اللي في إيدك بس هو اللي هيبقى معرض للسرقة.`],
     ["level", "trending-up", "المستوى", () => `المستوى **بالاحترام بس**: أول ما احترامك يوصل لرقم المستوى الجاي، السيرفر بيطلّعك لوحده. فيه 15 مستوى، وكل مستوى بيفتح 3 سرقات أصعب وبتكسّب أكتر، وأكبر السرقات كمان بتستنى يوم معيّن في الجولة. والحي بيتفتح مع أول سرقة فيه (السوق السودا في 2، والميناء في 3، والأبراج في 5، والصحرا في 6). وكل مستوى بيزوّد أقصى كوبوناتك 20. شروط المستوى الجاي في الرئيسية وتحت السرقة.`.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")],
     ["respect", "crown", "الاحترام", () => "اسمك في البلد. كل سرقة ناجحة بتديك نقطتين احترام على كل نقطة طاقة صرفتها فيها، والفشل مبيديش حاجة. والفلوس اللي بتشتري بيها مشاريع بتزوّد احترامك كمان. الترتيب كله بالاحترام، وفي آخر الجولة بيتحسم."],
@@ -473,6 +478,11 @@ const street = createStreet({
   page: (...a) => page(...a), count: (...a) => count(...a), render: () => render(),
 });
 
+const fights = createFights({
+  api, state: () => state, setState: (s) => (state = s), act: (fn) => act(fn), ask: (...a) => ask(...a),
+  page: (...a) => page(...a), count: (...a) => count(...a), render: () => render(), balance: () => places.balance(),
+});
+
 // above the robbery picker: what the player is working towards, so every job shows its point
 function goalsPanel() {
   const n = nextLevel(), m = places.nextMission();
@@ -513,13 +523,14 @@ function homeScreen() {
     </article>
     <aside class="side">
       ${welcomeCard()}
+      ${fights.news()}
       ${gang.notice()}
       ${mentorCard()}
       ${dailyPanel()}
       <button class="go-rob" data-go="rob" ${best ? `data-quick="${best.id}"` : ""}><span>روح اسرق</span><small>${best ? `${esc(best.name)} · فرصتك ${chanceOf(best)}% · طاقتك ${state.energy}` : "شوف العمليات اللي تناسب طاقتك"}</small></button>
       <div class="d-panel"><h4>أول 3 <small>بالاحترام</small></h4>${ranks.slice(0, 3).map(rankRow).join("") || '<p class="dim">لسه مفيش لاعيبة.</p>'}</div>
       ${levelPanel()}
-      <div class="d-panel"><h4>لسه جاي</h4><p class="dim">العيادة، والحلبة، والمدينة، والحرب، ورجالتك. المربعات المقفولة فوق هتفتح مرحلة ورا مرحلة.</p></div>
+      <div class="d-panel"><h4>لسه جاي</h4><p class="dim">الحلبة، والمدينة، والحرب، ورجالتك. المربعات المقفولة فوق هتفتح مرحلة ورا مرحلة.</p></div>
     </aside></div>`;
 }
 
@@ -527,7 +538,8 @@ function jailScreen() {
   return page("scene-jail", "siren", "قسم شرطة الحارة", "انت في الحجز", "مفيش سرقة ولا طلبات لحد ما تخرج",
     `${resultCard()}<div class="d-panel center-box lose"><small>فاضل على خروجك</small><span class="timer num" data-until="${state.jail_until}">${clock(left(state.jail_until))}</span></div>
      <button class="big" data-bail ${state.cash < bailCost() ? "disabled" : ""}>ادفع الكفالة · ${fmt(bailCost())}$</button>
-     <p class="dim">السعر بيقل كل ما الوقت يعدي.</p>`);
+     <p class="dim">السعر بيقل كل ما الوقت يعدي.</p>
+     ${fights.skipButton()}`);
 }
 
 function resultCard() {
@@ -649,6 +661,8 @@ function menuScreen(venue) {
      ${ev().price_mult < 1 ? `<div class="hint">${icon("badge-percent")} <b>${esc(ev().name)}:</b> كل الأسعار هنا بخصم ${Math.round((1 - ev().price_mult) * 100)}% النهارده.</div>` : ""}
      ${why ? `<div class="hint">${why}</div>` : sleepHint(venue)}
      ${fillButton(venue)}
+     ${fights.news()}
+     ${fights.here()}
      <div class="list">${menu.filter((m) => m.venue === venue).map((m) => {
        const off = full || state.cash < priceOf(m) || (cafe && state.coupons < 1), warn = state.fullness + m.fill >= 100, fav = favOf(venue) === m.id;
        return `<div class="op-row"><button class="star${fav ? " on" : ""}" data-fav="${m.id}" data-venue="${venue}" aria-pressed="${fav}" aria-label="${fav ? "شيل" : "خلّي"} ${esc(m.name)} ${fav ? "من" : ""} المفضل">${fav ? "★" : "☆"}</button>
@@ -727,6 +741,11 @@ const GUIDE = [
   ["list-checks", "المعلّم ومهام اليوم", () => `<p><b>المعلّم سيد</b> بيديك حكاية على أجزاء في أول 3 مستويات: كل جزء هدف وجايزة، و"روح نفّذ" بيوديك للمكان.</p>
       <p><b>مهام اليوم</b> 3 مهام بتتغير كل يوم لعبة. جوايزها بتتضاعف: ×1 في أول تلت الجولة، و×2 في التاني، و×3 في الأخير.</p>`],
   ["users", "الشخصيات الأربعة", () => `<ul>${perks.map((p) => `<li><b>${p.class}</b> (${p.difficulty})${p.class === me.class ? " ← انت" : ""}: ${p.note}</li>`).join("")}</ul><p>والتاجر والمخلّص بيتمرّنوا كاريزما أسرع. الشخصية ثابتة طول الجولة.</p>`],
+  ["swords", "الخناقة", () => `<p>في <b>القهوة والمطعم</b>: اللي بيطلب بيفضل قاعد 10 دقايق، وتقدر تتخانق معاه من <b>مستوى 3</b> بـ 25 طاقة. <b>هجومك</b> = الدراع × 2 + السلاح، و<b>دفاعك</b> = نص الدراع + الدرع. الخسران صحته بتنزل 45 لـ 70، والكسبان 10 لـ 20.</p>
+      <p>لو الصحة وصلت صفر <b>تتكسر</b>: تخسر من الفلوس اللي في إيدك (10 لـ 25%، والبنك في أمان) ومن قوتك (3 لـ 5%)، واللي كسرك ياخد نصهم. وتروح المستشفى.</p>
+      <p><b>الحماية:</b> الجديد 3 أيام (وتخلص لو هو اللي هاجم)، وفرق المستوى مستويين بالكتير، ومفيش خناقة جوه الشلّة، ونفس الشخص ميكسركش أكتر من 3 مرات في اليوم (والخسارة بتقل كل مرة)، وبعد المستشفى 10 دقايق. واللي ضربك يوصلك خبره ومعاك ساعة تاخد التار.</p>`],
+  ["heart-pulse", "المستشفى والعيادة", () => `<p>في <b>العيادة</b>: غيار +20 صحة بـ 300$، أو علاج كامل 50$ لكل نقطة. ولو في المستشفى تخرّجك فورًا بصحة 100 (200$ لكل دقيقة فاضلة). والكاريزما بتعملك خصم لحد 35%.</p>
+      <p>وتقدر تخرج من المستشفى أو الحجز بـ <b>5 رصيد</b>، مرتين في اليوم بالكتير.</p>`],
   ["users", "شلل الشارع", () => `<p>سرقات جماعية لأي لاعب، حتى من غير شلّة، وتلاقيها من صفحة السرقة. 6 سرقات من لاعبين لـ6، ولكل واحدة اختيارين: مرة، أو 5 مرات ورا بعض (20 طاقة للمرة).</p>
       <p>اقبل وادفع الطاقة، ولما العدد يكمل أي مشارك يدوس "نفّذ". نتيجة واحدة للكل: لو نجحت كل واحد ياخد نصيبه، ولو فشلت اللي نفّذ بس بيتحجز. ولو حد غيرك نفّذ، بتلاقي الخبر في صفحة السرقة. تقدر تدخل 3 سرقات في نفس الوقت، وتنسحب وطاقتك ترجع.</p>`],
   ["users", "الشلّة", () => `<p>تقدر تطلب تدخل شلّة من أي مستوى، أو تعمل شلّتك من <b>مستوى 5</b> بـ <b>10,000$</b>. أقصى عدد 15، وكل 10 كاريزما عند الريس بيزوّدوا مكان لحد 25.</p>
@@ -750,7 +769,7 @@ const GUIDE = [
   ["shield-check", "قوانين البلد", () => `<ul>
       <li>حساب واحد لكل لاعب. ممنوع برامج اللعب الأوتوماتيك.</li>
       <li>لو لقيت غلطة أو ثغرة بلّغ عنها، ومتستغلهاش.</li>
-      <li>فيه <b>رصيد</b> بيشتري حاجات في اللعبة، منها معلومة القبطان اللي ممكن تكسّبك أكتر. دلوقتي بييجي هدية وأكواد بس، ومفيش دفع بفلوس حقيقية.</li>
+      <li>فيه <b>رصيد</b> بيشتري حاجات في اللعبة، منها معلومة القبطان اللي ممكن تكسّبك أكتر، والخروج من الحجز والمستشفى. دلوقتي بييجي هدية وأكواد بس، ومفيش دفع بفلوس حقيقية.</li>
       <li>احترم الناس في الشات. التفاصيل في <a href="terms.html">شروط اللعب</a>.</li></ul>`],
 ];
 function guideScreen() {
@@ -873,10 +892,11 @@ function render() {
   else if (!me.country) root.innerHTML = completeScreen();
   else {
     const asleep = left(state.asleep_until);
-    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, under: underScreen, more: moreScreen, path: pathScreen, street: street.screen, workshop: workshopScreen, gym: gymScreen, ...places.screens, hara: () => careerTabs() + places.screens.hara(), badges: () => careerTabs() + places.screens.badges(), rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
+    const views = { home: homeScreen, rank: rankScreen, players: playersScreen, guide: guideScreen, gang: gang.screen, clinic: fights.clinicScreen, under: underScreen, more: moreScreen, path: pathScreen, street: street.screen, workshop: workshopScreen, gym: gymScreen, ...places.screens, hara: () => careerTabs() + places.screens.hara(), badges: () => careerTabs() + places.screens.badges(), rob: robScreen, cafe: () => menuScreen("cafe"), food: () => menuScreen("food") };
     let body;
     if (roundOver() && !["home", "rank", "players", "guide", "badges", "more", "wallet", "path"].includes(screen)) body = places.roundEndScreen();
-    else if (left(state.jail_until) && ["rob", "cafe", "food"].includes(screen)) body = jailScreen();
+    else if (left(state.jail_until) && ["rob", "cafe", "food", "clinic", "gym", "street"].includes(screen)) body = jailScreen();
+    else if (left(state.hospital_until) && ["rob", "cafe", "food", "gym", "street"].includes(screen)) body = fights.hospitalScreen();
     else body = views[screen]();
     root.innerHTML = miniBar() + topBar() + hud() + tiles()
       + (asleep ? `<div class="sleep">نوم من كتر الأكل. باقي على الصحيان <b class="num" data-until="${state.asleep_until}">${clock(asleep)}</b></div>` : "")
@@ -905,6 +925,7 @@ function wire() {
   // the balance box in the numbers works from the keyboard too
   root.querySelectorAll(".stat-wallet").forEach((el) => (el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go("wallet"); } }));
   gang.wire(root);
+  fights.wire(root);
   street.wire(root);
   on("[data-gear-tab]", (d) => { gearTab = d.gearTab; render(); });
   on("[data-gym-tab]", (d) => { gymTab = d.gymTab; render(); });
