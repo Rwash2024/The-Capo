@@ -1,6 +1,6 @@
-// The gang: find or create one, members and roles, and the vault with its record.
+// The gang: find or create one, members and roles, the vault with its record, and the work done together.
 // Like main.js, the screen only shows what the server says; every change is a server call.
-import { esc, fmt, icon, toast, sfx, face, flag, nameTag } from "./ui.js";
+import { esc, fmt, icon, toast, sfx, face, flag, nameTag, left, clock, suspense, fireworks } from "./ui.js";
 
 const EMBLEMS = ["crown", "flame", "shield", "swords", "skull", "anchor", "star", "zap"];
 const COLORS = { brass: "#D4A24C", blood: "#D0604B", green: "#6FBF94", blue: "#5B8DB8", purple: "#B08ED8", sand: "#C8A97E" };
@@ -10,12 +10,17 @@ const LOG = {
   create: () => "عمل الشلّة", join: () => "دخل الشلّة", leave: () => "خرج من الشلّة", kick: () => "اتطرد",
   boss: () => "بقى الريس", right: () => "بقى الدراع اليمين", member: () => "رجع عضو",
   donate: (n) => `اتبرّع بـ ${fmt(n)}$`, withdraw: (n) => `سحب ${fmt(n)}$`,
+  job: (n) => `نفّذ سرقة الشلّة: +${fmt(n)}$ للخزنة`, job_fail: () => "سرقة الشلّة باظت معاه", goal: (n) => `وصلت لهدف السرقات: +${fmt(n)}$ للخزنة`,
+  task: (n) => `استلم جايزة مهمة: +${fmt(n)}$ للخزنة`, bail_vault: (n) => `خرج من الحجز، والخزنة دفعت ${fmt(n)}$`, bail_mate: (n) => `خرج من الحجز، وزميله دفع ${fmt(n)}$`,
 };
+// same numbers as the server's gang work
+const JOB = { name: "عربية فلوس الميناء", energy: 20, team: 3, share: 4200, vault: 1400, respect: 40, goal: 50, goalPay: 5000 };
+const TASKS = { 1: "نجّحوا سرقة الشلّة 3 مرات", 2: "100 سرقة ناجحة من أعضاء الشلّة", 3: "20 طلب من القهوة أو المطعم" };
 const NEED_LEVEL = 5, COST = 10000; // same as the server's create_gang()
 
 // g: what main.js lends us (api, me, state(), setState, act, ask, page, count, render)
 export function createGang(g) {
-  let mine = null, list = [], tab = "members";
+  let mine = null, list = [], work = null, last = null, tab = "work";
   const typed = { name: "", icon: "crown", color: "brass", invite: "", donate: "", withdraw: "" };
   const S = () => g.state();
   const money = (n) => `<b class="num">${fmt(n)}$</b>`;
@@ -23,7 +28,7 @@ export function createGang(g) {
   const people = (n) => g.count(n, "عضو", "أعضاء");
 
   async function refresh() {
-    [mine, list] = await Promise.all([g.api.myGang().catch(() => mine), g.api.gangs().catch(() => list)]);
+    [mine, list, work] = await Promise.all([g.api.myGang().catch(() => mine), g.api.gangs().catch(() => list), g.api.gangWork().catch(() => work)]);
   }
 
   // something waiting for this player, for the home page
@@ -79,16 +84,45 @@ export function createGang(g) {
     return `<div class="d-panel center-box"><small class="dim">في الخزنة</small><b class="num vault">${fmt(mine.gang.vault)}$</b></div>
       <div class="d-panel"><h4>تبرّع <small>من الفلوس اللي في إيدك</small></h4>${field("donate", "المبلغ", S().cash)}<button class="big" data-gang-donate>اتبرّع</button></div>
       ${mine.role === "boss" ? `<div class="d-panel"><h4>سحب <small>للريس بس، وكل الأعضاء بيشوفوه</small></h4>${field("withdraw", "المبلغ", mine.gang.vault)}<button class="big alt" data-gang-withdraw ${mine.gang.vault ? "" : "disabled"}>اسحب</button></div>` : ""}
-      <div class="d-panel"><h4>سجل الشلّة <small>آخر 30 حركة · بتوقيت القاهرة</small></h4>${mine.log.map((l) => `<div class="log-row"><span><b>${esc(l.name || "لاعب اتمسح")}</b> ${(LOG[l.action] || (() => l.action))(l.amount)}</span><small class="num">${when(l.at)}</small></div>`).join("")}
+      <div class="d-panel"><h4>سجل الشلّة <small>آخر 30 حركة · بتوقيت القاهرة</small></h4>${mine.log.map((l) => `<div class="log-row"><span><b>${esc(l.name || (l.action === "goal" ? "الشلّة" : "لاعب اتمسح"))}</b> ${(LOG[l.action] || (() => l.action))(l.amount)}</span><small class="num">${when(l.at)}</small></div>`).join("")}
         <p class="dim">الخزنة بتتصفر مع كل جولة جديدة. الاسم والشعار بيفضلوا.</p></div>`;
   }
+  /* ---------- the work done together ---------- */
+  function workTab() {
+    if (!work) return '<p class="dim">مقدرناش نوصل لشغل الشلّة. جرّب تاني بعد شوية.</p>';
+    const full = work.seats.length >= JOB.team, small = mine.members.length < JOB.team;
+    const action = small ? '<p class="dim">محتاجين 3 أعضاء على الأقل. ادعوا ناس من تاب الأعضاء.</p>'
+      : work.joined ? `${full ? `<button class="big" data-job-run>نفّذ السرقة · فرصتكم ${work.chance}%</button>` : '<button class="big" disabled>مستنيين الباقي…</button>'}<button class="mini" data-job-leave>انسحب (طاقتك بترجع)</button>`
+      : full ? '<p class="dim">العدد كمل. مستنيين حد منهم ينفّذ.</p>'
+      : `<button class="big" data-job-join ${S().energy < JOB.energy ? "disabled" : ""}>${S().energy < JOB.energy ? "الطاقة مش كفاية" : `ادخل معاهم · ${JOB.energy} طاقة`}</button>`;
+    const seats = Array.from({ length: JOB.team }, (_, i) => work.seats[i]
+      ? `<div class="seat in">${icon("check")} ${esc(work.seats[i])}</div>` : '<div class="seat">مستني…</div>').join("");
+    const res = !last ? "" : `<div class="res" style="--c:${last.success ? "var(--green)" : "var(--blood)"}"><span class="line">${last.success ? "الشلّة عملتها!" : "العملية باظت"}</span>
+      <div class="gains">${last.success ? `<span>نصيبك <b class="num">+${fmt(last.share)}$</b></span><span>للخزنة <b class="num">+${fmt(last.vault)}$</b></span><span>احترام <b class="num">+${JOB.respect}</b></span>`
+        : `<span>${last.jail_minutes ? `اتحجزت <b class="num">${last.jail_minutes}</b> دقيقة` : "من غير حجز"}</span>`}</div></div>`;
+    const jailed = work.jailed.map((j) => `<div class="gang-row"><div><b>${esc(j.name)}</b><small>كفالته ${fmt(j.cost)}$ · فاضله <b class="num" data-until="${j.until}">${clock(left(j.until))}</b></small></div>
+      <div class="gang-act"><button class="mini claim" data-bail-mate="${esc(j.name)}" data-cost="${j.cost}" ${S().cash < j.cost ? "disabled" : ""}>من جيبي</button>${mine.role !== "member"
+        ? `<button class="mini" data-bail-mate="${esc(j.name)}" data-cost="${j.cost}" data-vault="1" ${mine.gang.vault < j.cost ? "disabled" : ""}>من الخزنة</button>` : ""}</div></div>`).join("");
+    const done = work.wins % JOB.goal;
+    const task = (t) => `<div class="task${t.claimed ? " claimed" : ""}"><div class="lv-row"><span>${TASKS[t.id]}</span><div class="bar"><i style="width:${(t.have / t.need) * 100}%;--c:${t.have >= t.need ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${t.have}/${t.need}</b></div>
+      <div class="task-foot"><small class="dim">${fmt(t.pay)}$ للخزنة</small>${t.claimed ? `<small class="dim">${icon("check")} اتاخدت</small>` : t.have >= t.need && !small ? `<button class="mini claim" data-gang-claim="${t.id}">استلم</button>` : ""}</div></div>`;
+    return `${jailed ? `<div class="d-panel"><h4>زمايلك في الحجز <small>اللي يدفع من جيبه ياخد 10 احترام (5 مرات في يوم اللعبة)</small></h4>${jailed}</div>` : ""}
+      <div class="d-panel"><h4>سرقة الشلّة <small>${JOB.name}</small></h4>
+        <p class="dim">3 أعضاء، كل واحد بـ ${JOB.energy} طاقة. نصيب كل واحد ${fmt(JOB.share)}$ و${JOB.respect} احترام، و${fmt(JOB.vault)}$ للخزنة. الفرصة من قوة سرقة التلاتة، ولو فشلت اللي نفّذ بس بيتحجز.</p>
+        <div class="seats">${seats}</div>${action}${res}
+        <div class="lv-row"><span>هدف الشلّة</span><div class="bar"><i style="width:${(done / JOB.goal) * 100}%;--c:var(--green)"></i></div><b class="num">${done}/${JOB.goal}</b></div>
+        <small class="dim">كل ${JOB.goal} سرقة ناجحة = ${fmt(JOB.goalPay)}$ زيادة للخزنة.</small></div>
+      <div class="d-panel daily"><h4>مهام الشلّة <small>بتتغير بعد <b class="num" data-until="${work.ends}">${clock(left(work.ends))}</b></small></h4>${work.tasks.map(task).join("")}
+        ${small ? '<small class="dim">الجوايز بتتاخد لما تبقوا 3 أعضاء على الأقل.</small>' : ""}</div>`;
+  }
+
   function insideScreen() {
     const rank = list.findIndex((x) => x.id === mine.gang.id) + 1;
     const total = mine.members.reduce((a, m) => a + m.respect, 0);
     return g.page("scene-gang", mine.gang.icon, `انت ${ROLES[mine.role]}`, esc(mine.gang.name),
       `${people(mine.members.length)} · ${fmt(total)} احترام${rank ? ` · الترتيب <b class="num">${rank}</b>` : ""}`,
-      `<div class="g-tabs"><button data-gang-tab="members" class="${tab === "members" ? "on" : ""}">الأعضاء${(mine.asks || []).length ? ` (${mine.asks.length} طلب)` : ""}</button><button data-gang-tab="vault" class="${tab === "vault" ? "on" : ""}">الخزنة · <span class="num">${fmt(mine.gang.vault)}$</span></button><button data-gang-tab="ranks" class="${tab === "ranks" ? "on" : ""}">ترتيب الشلل</button></div>
-       ${tab === "vault" ? vaultTab() : tab === "ranks" ? `<div class="d-panel">${list.map((x, i) => gangRow(x, `<span class="num gang-rank">${i + 1}</span>`)).join("")}</div>` : membersTab()}`);
+      `<div class="g-tabs"><button data-gang-tab="work" class="${tab === "work" ? "on" : ""}">الشغل${work?.jailed.length ? ` (${work.jailed.length} محجوز)` : ""}</button><button data-gang-tab="members" class="${tab === "members" ? "on" : ""}">الأعضاء${(mine.asks || []).length ? ` (${mine.asks.length} طلب)` : ""}</button><button data-gang-tab="vault" class="${tab === "vault" ? "on" : ""}">الخزنة · <span class="num">${fmt(mine.gang.vault)}$</span></button><button data-gang-tab="ranks" class="${tab === "ranks" ? "on" : ""}">ترتيب الشلل</button></div>
+       ${tab === "work" ? workTab() : tab === "vault" ? vaultTab() : tab === "ranks" ? `<div class="d-panel">${list.map((x, i) => gangRow(x, `<span class="num gang-rank">${i + 1}</span>`)).join("")}</div>` : membersTab()}`);
   }
 
   const screen = () => (!mine ? g.page("scene-gang", "users", "الشلّة", "الشلّة", "", '<p class="dim">مقدرناش نوصل للشلّة. جرّب تاني بعد شوية.</p><button class="mini" data-go="gang">حدّث</button>') : mine.gang ? insideScreen() : outsideScreen());
@@ -132,6 +166,22 @@ export function createGang(g) {
       if (sign > 0) confirm("تبرّع للخزنة؟", `${money(n)} هتخرج من إيدك، ومترجعلكش.`, "اتبرّع", go, "تبرّعك وصل");
       else confirm("تسحب من الخزنة؟", `${money(n)} هتيجي في إيدك، وكل الأعضاء هيشوفوها في السجل.`, "اسحب", go, "سحبت من الخزنة");
     };
+    on("[data-job-join]", () => run(async () => { last = null; g.setState(await g.api.joinGangJob()); sfx("join"); }, "دخلت في السرقة"));
+    on("[data-job-leave]", () => run(async () => { g.setState(await g.api.leaveGangJob()); }, "انسحبت، وطاقتك رجعت"));
+    on("[data-job-run]", () => run(async () => {
+      let r;
+      await suspense(JOB.name, work.chance, async () => { r = await g.api.runGangJob(); });
+      g.setState(r.state);
+      last = r;
+      if (r.success) { sfx("cash"); fireworks(); toast(`الشلّة كسبت: نصيبك +${fmt(r.share)}$`); }
+      else { sfx(r.jail_minutes ? "jail-door" : "hit"); toast("سرقة الشلّة فشلت", false); }
+    }));
+    on("[data-bail-mate]", (d) => {
+      const vault = !!d.vault;
+      confirm(`تدفع كفالة ${esc(d.bailMate)}؟`, `${money(Number(d.cost))} من ${vault ? "خزنة الشلّة" : "جيبك"}. السعر بيقل كل ما الوقت يعدي.`, "ادفع",
+        async () => { const r = await g.api.payMateBail(d.bailMate, vault); g.setState(r.state); sfx("cash"); toast(r.respect ? `خرج من الحجز · +${r.respect} احترام ليك` : "خرج من الحجز"); });
+    });
+    on("[data-gang-claim]", (d) => run(async () => { const r = await g.api.claimGangTask(Number(d.gangClaim)); sfx("cash"); toast(`+${fmt(r.amount)}$ للخزنة`); }));
     on("[data-gang-donate]", () => move(1));
     on("[data-gang-withdraw]", () => move(-1));
   }
