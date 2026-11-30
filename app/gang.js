@@ -14,7 +14,7 @@ const LOG = {
   task: (n) => `استلم جايزة مهمة: +${fmt(n)}$ للخزنة`, invest: (n) => `بدّل نقط الشلّة بـ ${fmt(n)}$ للخزنة`, ship: (n) => `طلب شحنة (${fmt(n)} وحدة لكل واحد)`, bail_vault: (n) => `خرج من الحجز، والخزنة دفعت ${fmt(n)}$`, bail_mate: (n) => `خرج من الحجز، وزميله دفع ${fmt(n)}$`,
 };
 // same numbers as the server's gang work
-const JOB = { name: "عربية فلوس الميناء", energy: 20, team: 3, share: 4200, vault: 1400, respect: 40, goal: 50, goalPay: 5000 };
+const JOB = { name: "عربية فلوس الميناء", energy: 20, team: 3, share: 4200, vault: 1400, respect: 400, goal: 50, goalPay: 5000 };
 const TASKS = { 1: "نجّحوا سرقة الشلّة 3 مرات", 2: "100 سرقة ناجحة من أعضاء الشلّة", 3: "20 طلب من القهوة أو المطعم" };
 const NEED_LEVEL = 5, COST = 10000; // same as the server's create_gang()
 
@@ -149,7 +149,7 @@ export function createGang(g) {
     const done = work.wins % JOB.goal;
     const task = (t) => `<div class="task${t.claimed ? " claimed" : ""}"><div class="lv-row"><span>${TASKS[t.id]}</span><div class="bar"><i style="width:${(t.have / t.need) * 100}%;--c:${t.have >= t.need ? "var(--green)" : "var(--lamp)"}"></i></div><b class="num">${t.have}/${t.need}</b></div>
       <div class="task-foot"><small class="dim">${fmt(t.pay)}$ للخزنة</small>${t.claimed ? `<small class="dim">${icon("check")} اتاخدت</small>` : t.have >= t.need && !small ? `<button class="mini claim" data-gang-claim="${t.id}">استلم</button>` : ""}</div></div>`;
-    return `${jailed ? `<div class="d-panel"><h4>زمايلك في الحجز <small>اللي يدفع من جيبه ياخد 10 احترام (5 مرات في يوم اللعبة)</small></h4>${jailed}</div>` : ""}
+    return `${jailed ? `<div class="d-panel"><h4>زمايلك في الحجز <small>اللي يدفع من جيبه ياخد 100 احترام (5 مرات في يوم اللعبة)</small></h4>${jailed}</div>` : ""}
       <div class="d-panel"><h4>سرقة الشلّة <small>${JOB.name}</small></h4>
         <p class="dim">3 أعضاء، كل واحد بـ ${JOB.energy} طاقة. نصيب كل واحد ${fmt(JOB.share)}$ و${JOB.respect} احترام، و${fmt(JOB.vault)}$ للخزنة. الفرصة من قوة سرقة التلاتة، ولو فشلت اللي نفّذ بس بيتحجز.</p>
         <div class="seats">${seats}</div>${action}${res}
