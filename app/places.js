@@ -4,14 +4,14 @@ import { esc, fmt, icon, toast, sfx, left, clock } from "./ui.js";
 
 // g: what main.js lends us (api, state(), setState, act, ask, page, count, day(), dayStart(), render)
 export function createPlaces(g) {
-  let projects = [], mine = [], goods = [], market = [], plans = [], missions = [], progress = [], badges = [], got = [], medals = [], quay = null, wallet = null;
+  let projects = [], mine = [], goods = [], market = [], plans = [], missions = [], progress = [], badges = [], got = [], medals = [], quay = null, wallet = null, ups = [];
   const typed = { deposit: "", withdraw: "", invest: "", code: "", qty: {} };
   const balance = () => wallet?.balance ?? 0;
   const S = () => g.state();
   const money = (n) => `<b class="num">${fmt(n)}$</b>`;
 
   async function refresh() {
-    [mine, market, progress, got, quay, wallet] = await Promise.all([g.api.myProjects().catch(() => mine), g.api.market().catch(() => market), g.api.myHara().catch(() => progress), g.api.myAchievements().catch(() => got), g.api.harbor().catch(() => quay), g.api.wallet().catch(() => wallet)]);
+    [mine, market, progress, got, quay, wallet, ups] = await Promise.all([g.api.myProjects().catch(() => mine), g.api.market().catch(() => market), g.api.myHara().catch(() => progress), g.api.myAchievements().catch(() => got), g.api.harbor().catch(() => quay), g.api.wallet().catch(() => wallet), g.api.upgrades().catch(() => ups)]);
     // a new achievement is announced once, the moment the server gives it
     const fresh = got.filter((x) => x.fresh).map((x) => badges.find((b) => b.id === x.id)).filter(Boolean);
     if (fresh.length) {
@@ -27,7 +27,7 @@ export function createPlaces(g) {
   }
 
   /* ---------- the alley's missions ---------- */
-  const reward = (m) => [m.reward_cash && fmt(m.reward_cash) + "$", m.reward_coupons && g.count(m.reward_coupons, "كوبون", "كوبونات")].filter(Boolean).join(" · ");
+  const reward = (m) => [m.reward_credits && fmt(m.reward_credits) + " رصيد", m.reward_cash && fmt(m.reward_cash) + "$", m.reward_coupons && g.count(m.reward_coupons, "كوبون", "كوبونات")].filter(Boolean).join(" · ");
   const GO = { rob: "rob", weapon: "workshop", armor: "workshop", gearcount: "workshop", train: "gym", project: "projects", bank: "bank", trade: "store" };
   function haraRow(p) {
     const m = missions.find((x) => x.id === p.id);
@@ -49,10 +49,27 @@ export function createPlaces(g) {
        ${levels.map((l) => box(`مهمات مستوى ${l}`, open.filter((p) => missions.find((m) => m.id === p.id)?.level === l))).join("")}`);
   }
 
+  /* ---------- upgrades: they take game days, one at a time ---------- */
+  const STORE_COSTS = [25000, 75000, 200000, 500000, 1200000];
+  const gameDays = (n) => (n === 1 ? "يوم لعبة" : n === 2 ? "يومين لعبة" : `${n} أيام لعبة`);
+  const up = (item) => ups.find((u) => u.item === item);
+  const stage = (item) => up(item)?.level || 0;
+  const busyUp = () => ups.find((u) => u.done_at && left(u.done_at) > 0);
+  function upgradeBox(item, cost) {
+    const top = item === 0 ? 5 : 6, n = stage(item), u = up(item), running = u?.done_at && left(u.done_at) > 0;
+    const head = `<span class="up-stage">تطوير <b class="num">${n}/${top}</b></span>`;
+    if (running) return `<div class="up-row">${head}<span>بيتطوّر · فاضل <b class="num" data-until="${u.done_at}">${clock(left(u.done_at))}</b></span><button class="mini claim" data-finish>خلّص دلوقتي · ${u.finish_price} رصيد</button></div>`;
+    if (n >= top) return `<div class="up-row">${head}<span class="gear-on">وصلت للآخر</span></div>`;
+    const days = gameDays(n + 1);
+    return `<div class="up-row">${head}<span class="dim">ياخد ${days}</span><button class="mini" data-upgrade="${item}" data-cost="${cost}" ${busyUp() || S().cash < cost ? "disabled" : ""}>طوّر · ${fmt(cost)}$</button></div>`;
+  }
+
   /* ---------- projects ---------- */
   const owned = (id) => mine.find((x) => x.project_id === id)?.qty || 0;
-  const priceNow = (p) => Math.round(p.price * 1.15 ** owned(p.id));
-  const daily = () => projects.reduce((a, p) => a + p.income * owned(p.id), 0);
+  // a new unit costs as much more as its stages give, counting one still being built
+  const priceNow = (p) => Math.round(p.price * 1.15 ** owned(p.id) * (1 + 0.25 * (stage(p.id) + (up(p.id)?.done_at && left(up(p.id).done_at) > 0 ? 1 : 0))));
+  const incomeOf = (p) => p.income * (1 + 0.25 * stage(p.id));
+  const daily = () => projects.reduce((a, p) => a + incomeOf(p) * owned(p.id), 0);
   const waiting = () => Math.round(daily() * Math.max(0, Math.min(4, g.day() - (S().income_day || g.day()))) * g.perk().income_mult);
   function projectsScreen() {
     const due = waiting();
@@ -62,18 +79,19 @@ export function createPlaces(g) {
         : n >= 10 ? '<span class="gear-on">وصلت للآخر</span>'
         : `<button class="mini buy" data-project="${p.id}" ${S().cash < cost ? "disabled" : ""}>اشتري · ${fmt(cost)}$</button>`;
       return `<div class="gear${n ? " on" : ""}${locked ? " locked" : ""}"><div class="gear-ic">${icon("store")}</div>
-        <div class="gear-txt"><b>${esc(p.name)}${n ? ` <span class="num">×${n}</span>` : ""}</b><small>${esc(p.note)}</small><span class="num gear-pow">+${fmt(p.income)}$ كل يوم لعبة${n ? ` · بيجيبلك ${fmt(p.income * n)}$` : ""}</span></div>
-        <div class="gear-act">${action}</div></div>`;
+        <div class="gear-txt"><b>${esc(p.name)}${n ? ` <span class="num">×${n}</span>` : ""}</b><small>${esc(p.note)}</small><span class="num gear-pow">+${fmt(incomeOf(p))}$ كل يوم لعبة${n ? ` · بيجيبلك ${fmt(incomeOf(p) * n)}$` : ""}</span></div>
+        <div class="gear-act">${action}</div>${n ? upgradeBox(p.id, Math.round(p.price * 0.25 * n)) : ""}</div>`;
     };
     return g.page("scene-projects", "store", "فلوس بتيجي وانت قاعد", "المشاريع", `دخلك كل يوم لعبة: ${money(daily())}`,
       `<button class="refill" data-collect ${due ? "" : "disabled"}>${icon("hand-coins")}<span><b>لمّ الإيراد</b><small>${due ? `${fmt(due)}$ مستنياك` : daily() ? "مفيش إيراد لسه. استنى يوم اللعبة الجاي." : "اشتري أول مشروع."}</small></span></button>
        <p class="dim">الإيراد بيتجمع كل يوم لعبة (6 ساعات) لحد 4 أيام بس، فعدّي لمّه. كل وحدة جديدة أغلى 15%، وأقصى حاجة 10 من كل نوع. والفلوس اللي بتحطها هنا بتزوّد <b>احترامك</b>.</p>
+       <p class="dim">كل <b>تطوير</b> بيزوّد دخل المشروع 25%، وبياخد وقت (التطوير رقم 3 بياخد 3 أيام لعبة). تطوير واحد في المرة، والمشروع بيفضل شغال.</p>
        <div class="gear-list">${projects.map(card).join("")}</div>`);
   }
 
   /* ---------- warehouse ---------- */
   function storeScreen() {
-    const room = market[0]?.room ?? 0, size = 100 + 50 * (S().level - 1), ship = market.find((m) => m.ship);
+    const room = market[0]?.room ?? 0, size = 100 + 50 * (S().level - 1) + 100 * stage(0), ship = market.find((m) => m.ship);
     const card = (m) => {
       const good = goods.find((x) => x.id === m.good_id);
       if (!good) return "";
@@ -89,7 +107,8 @@ export function createPlaces(g) {
     };
     return g.page("district-black", "package", "تحت الأرض في السوق السودا", "المخزن", `فاضي <b class="num">${fmt(room)}</b> من <b class="num">${fmt(size)}</b> مكان`,
       `${ship ? `<div class="hint">${icon("ship")} <b>مركب في الميناء</b> بيشتري ${esc(goods.find((x) => x.id === ship.good_id)?.name || "")} بسعر عالي، النهارده بس.</div>` : ""}
-       <p class="dim">اشتري لما السعر يبقى رخيص وبيع لما يغلى. السعر بيتغير كل يوم لعبة، ومينفعش تبيع في نفس اليوم اللي اشتريت فيه. سيب خانة الكمية فاضية علشان تشتري أقصى حاجة. والمخزن بيكبر مع كل مستوى.</p>
+       <p class="dim">اشتري لما السعر يبقى رخيص وبيع لما يغلى. السعر بيتغير كل يوم لعبة، ومينفعش تبيع في نفس اليوم اللي اشتريت فيه. سيب خانة الكمية فاضية علشان تشتري أقصى حاجة. والمخزن بيكبر مع كل مستوى، وكمان بالتوسيع (+100 مكان).</p>
+       <div class="d-panel"><h4>توسيع المخزن</h4>${upgradeBox(0, STORE_COSTS[stage(0)] || 0)}</div>
        <div class="gear-list">${market.map(card).join("")}</div>`);
   }
 
@@ -123,14 +142,16 @@ export function createPlaces(g) {
   }
 
   /* ---------- رصيدك: the paid balance. No real payment yet: the welcome gift and codes ---------- */
-  const REASONS = { gift: "هدية البداية", code: "كود", captain_tip: "معلومة القبطان" };
+  const REASONS = { gift: "هدية البداية", code: "كود", captain_tip: "معلومة القبطان", finish_upgrade: "خلّصت تطوير" };
+  const reasonOf = (r) => REASONS[r] || (r.startsWith("challenge:") ? "تحدي كبير" : esc(r));
   function walletScreen() {
     const when = (at) => new Date(at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Cairo" });
-    const rows = (wallet?.log || []).map((l) => `<div class="log-row"><span>${REASONS[l.reason] || esc(l.reason)} <b class="num" dir="ltr" style="color:var(${l.amount > 0 ? "--green" : "--blood"})">${l.amount > 0 ? "+" : ""}${fmt(l.amount)}</b></span><small class="num">${when(l.at)}</small></div>`).join("");
+    const rows = (wallet?.log || []).map((l) => `<div class="log-row"><span>${reasonOf(l.reason)} <b class="num" dir="ltr" style="color:var(${l.amount > 0 ? "--green" : "--blood"})">${l.amount > 0 ? "+" : ""}${fmt(l.amount)}</b></span><small class="num">${when(l.at)}</small></div>`).join("");
     return g.page("district-towers", "gem", "بيفضل معاك بين الجولات", "رصيدك", "",
       `<div class="d-panel center-box"><small class="dim">معاك</small><b class="num vault">${fmt(balance())}</b><span>رصيد</span></div>
        <div class="d-panel"><h4>معاك كود؟</h4><div class="row"><input class="text-in" data-code maxlength="24" value="${esc(typed.code)}" placeholder="اكتب الكود" dir="ltr" aria-label="الكود"><button class="mini" data-redeem>فعّل</button></div></div>
-       <div class="d-panel"><h4>بتصرفه في إيه؟</h4><p class="dim">دلوقتي: معلومة القبطان في رصيف المراكب.</p><button class="mini" data-go="harbor">روح للرصيف</button>
+       <div class="d-panel"><h4>بتصرفه في إيه؟</h4><p class="dim">معلومة القبطان في رصيف المراكب، و"خلّص دلوقتي" للتطوير.</p>
+         <p class="dim">وتقدر تكسب رصيد ببلاش من التحديات الكبيرة في المهمات (100 في الجولة).</p><button class="mini" data-go="harbor">روح للرصيف</button>
          <p class="dim">الشحن بفلوس حقيقية لسه مش متاح.</p></div>
        <div class="d-panel"><h4>السجل <small>آخر 30 حركة · بتوقيت القاهرة</small></h4>${rows || '<p class="dim">لسه مفيش حركة.</p>'}</div>`);
   }
@@ -184,7 +205,7 @@ export function createPlaces(g) {
     const on = (sel, fn) => root.querySelectorAll(sel).forEach((el) => (el.onclick = () => fn(el.dataset)));
     root.querySelectorAll("[data-money]").forEach((el) => (el.oninput = () => (typed[el.dataset.money] = el.value)));
     root.querySelectorAll("[data-qty]").forEach((el) => (el.oninput = () => (typed.qty[el.dataset.qty] = el.value)));
-    on("[data-hara]", (d) => run(async () => { const r = await g.api.claimHara(Number(d.hara)); g.setState(r.state); sfx("cash"); toast("الجايزة وصلت: " + reward({ reward_cash: r.cash, reward_coupons: r.coupons })); }));
+    on("[data-hara]", (d) => run(async () => { const r = await g.api.claimHara(Number(d.hara)); g.setState(r.state); sfx("cash"); toast("الجايزة وصلت: " + reward({ reward_credits: r.credits, reward_cash: r.cash, reward_coupons: r.coupons })); }));
     on("[data-project]", async (d) => {
       const p = projects.find((x) => x.id === Number(d.project));
       if (await g.ask(`تشتري ${esc(p.name)}؟`, `<p>بـ ${money(priceNow(p))}، وهيجيبلك ${money(p.income)} كل يوم لعبة.</p>`, "اشتري", "لأ"))
@@ -211,6 +232,18 @@ export function createPlaces(g) {
         if (!r.ok) return toast(r.message, false);
         typed.code = ""; sfx("cash"); toast(`+${fmt(r.amount)} رصيد`);
       });
+    });
+    on("[data-upgrade]", async (d) => {
+      const item = Number(d.upgrade), name = item ? projects.find((x) => x.id === item)?.name : "المخزن", n = stage(item) + 1;
+      if (await g.ask(`تطوّر ${esc(name)}؟`, `<p>بـ ${money(Number(d.cost))}، وهيخلص بعد ${gameDays(n)}${n === 1 ? " (6 ساعات)" : ""}. مش هتقدر تطوّر حاجة تانية لحد ما يخلص.</p>`, "طوّر", "لأ"))
+        run(async () => { g.setState(await g.api.startUpgrade(item)); sfx("join"); toast("التطوير بدأ"); });
+    });
+    on("[data-finish]", async () => {
+      const u = busyUp();
+      if (!u) return;
+      if (u.finish_price > balance()) return toast("رصيدك مش كفاية.", false);
+      if (await g.ask("تخلّص التطوير دلوقتي؟", `<p>بـ <b class="num">${u.finish_price}</b> رصيد. معاك <b class="num">${fmt(balance())}</b>.</p>`, "خلّصه", "لأ"))
+        run(async () => { const r = await g.api.finishUpgrade(); g.setState(r.state); sfx("cash"); toast("التطوير خلص"); });
     });
     on("[data-deposit]", () => move(1));
     on("[data-withdraw]", () => move(-1));

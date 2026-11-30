@@ -347,6 +347,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-o
 .captain-card>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}.captain-card .say{font-size:14px;line-height:1.75}.captain-card .say b{color:var(--lamp)}
 .docked{border-color:var(--green)}.ship-wants{font-size:18px}.ship-wants b{color:var(--lamp)}.ship-wants svg,.log-row svg{width:16px;height:16px;vertical-align:-2px}
 .d-stats .stat-wallet{cursor:pointer;border-color:var(--brass)}.d-stats .stat-wallet dd{color:var(--lamp)}
+.up-row{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;border-top:1px solid var(--rule);padding-top:8px}
+.up-stage{color:var(--lamp)}.d-panel .up-row{border-top:0;padding-top:0}
 /* a place that holds other places */
 .hub h2{display:flex;align-items:center;gap:8px;color:var(--lamp);margin:6px 0 12px}
 .hub-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;max-width:760px}
